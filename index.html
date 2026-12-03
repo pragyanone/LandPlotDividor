@@ -1,0 +1,3971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Land Plot Divider & Area Calculator</title>
+<style>
+  :root {
+    --bg: #000000;
+    --elevated: #1c1c1e;
+    --surface: #2c2c2e;
+    --surface-hover: #3a3a3c;
+    --input-bg: #141416;
+    --input-focus-bg: #0d0d0f;
+    --canvas-bg: #09090b;
+    --canvas-dot: rgba(255, 255, 255, 0.11);
+    --seg-bg: rgba(118, 118, 128, 0.24);
+    --seg-active-bg: rgba(255, 255, 255, 0.16);
+    --btn-bg: rgba(255, 255, 255, 0.08);
+    --btn-hover-bg: rgba(255, 255, 255, 0.14);
+    --row-bg: rgba(255, 255, 255, 0.04);
+    --subrow-bg: rgba(0, 0, 0, 0.2);
+    --hairline: rgba(255, 255, 255, 0.12);
+    --hairline-subtle: rgba(255, 255, 255, 0.07);
+    --label: #f5f5f7;
+    --label-secondary: rgba(235, 235, 245, 0.65);
+    --label-tertiary: rgba(235, 235, 245, 0.42);
+    --tint: #0a84ff;
+    --tint-hover: #2997ff;
+    --tint-soft: rgba(10, 132, 255, 0.18);
+    --green: #30d158;
+    --amber: #ff9f0a;
+    --red: #ff453a;
+    --red-soft: rgba(255, 69, 58, 0.16);
+    --status-text: #9ecaff;
+    --subtotal-text: #64d2ff;
+    --hud-bg: rgba(28, 28, 30, 0.92);
+    --badge-bg: rgba(28, 28, 30, 0.9);
+    --snap-badge-bg: rgba(28, 28, 30, 0.94);
+    --label-box-bg: rgba(15, 23, 42, 0.05);
+    --label-title-color: #ffffff;
+    --label-sub-color: rgba(245, 245, 247, 0.85);
+    --label-trad-color: #64d2ff;
+    --panel-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+    --radius-card: 12px;
+    --radius-control: 8px;
+    --radius-pill: 999px;
+  }
+
+  body.light-theme {
+    --bg: #f2f2f7;
+    --elevated: #ffffff;
+    --surface: #f2f2f7;
+    --surface-hover: #e5e5ea;
+    --input-bg: #ffffff;
+    --input-focus-bg: #ffffff;
+    --canvas-bg: #f8f9fa;
+    --canvas-dot: rgba(15, 23, 42, 0.13);
+    --seg-bg: rgba(118, 118, 128, 0.14);
+    --seg-active-bg: #ffffff;
+    --btn-bg: rgba(0, 0, 0, 0.05);
+    --btn-hover-bg: rgba(0, 0, 0, 0.09);
+    --row-bg: #ffffff;
+    --subrow-bg: rgba(0, 0, 0, 0.025);
+    --hairline: rgba(0, 0, 0, 0.14);
+    --hairline-subtle: rgba(0, 0, 0, 0.08);
+    --label: #1c1c1e;
+    --label-secondary: rgba(60, 60, 67, 0.72);
+    --label-tertiary: rgba(60, 60, 67, 0.5);
+    --tint: #007aff;
+    --tint-hover: #0066d6;
+    --tint-soft: rgba(0, 122, 255, 0.12);
+    --green: #248a3d;
+    --amber: #b25000;
+    --red: #d70015;
+    --red-soft: rgba(215, 0, 21, 0.1);
+    --status-text: #005bb5;
+    --subtotal-text: #0066cc;
+    --hud-bg: rgba(255, 255, 255, 0.92);
+    --badge-bg: rgba(255, 255, 255, 0.94);
+    --snap-badge-bg: rgba(255, 255, 255, 0.97);
+    --label-box-bg: rgba(255, 255, 255, 0.12);
+    --label-title-color: #111827;
+    --label-sub-color: rgba(17, 24, 39, 0.85);
+    --label-trad-color: #005bb5;
+    --panel-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+  }
+
+  * {
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Inter, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--label);
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 1.4;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+
+  body {
+    display: flex;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(128, 128, 128, 0.3);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(128, 128, 128, 0.48);
+  }
+
+  /* Inspector Sidebar */
+  #sidebar {
+    width: 364px;
+    min-width: 330px;
+    max-width: 364px;
+    height: 100%;
+    background: var(--elevated);
+    border-right: 1px solid var(--hairline);
+    display: flex;
+    flex-direction: column;
+    padding: 16px 14px;
+    gap: 13px;
+    overflow-y: auto;
+    flex-shrink: 0;
+    z-index: 15;
+  }
+
+  .app-header {
+    padding: 0 2px;
+  }
+
+  h1 {
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin: 0;
+    color: var(--label);
+  }
+
+  .sub {
+    font-size: 12px;
+    color: var(--label-secondary);
+    margin-top: 2px;
+  }
+
+  .global-history-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--hairline-subtle);
+    border-radius: var(--radius-card);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .card-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--label-tertiary);
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-title-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .section-divider {
+    height: 1px;
+    background: var(--hairline-subtle);
+    margin: 2px 0;
+  }
+
+  .btn-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+
+  #btnClosePoly {
+    grid-column: span 2;
+    padding: 10px 12px;
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  #modeRoadAboveCard {
+    width: 100%;
+    padding: 8px 12px;
+    font-weight: 600;
+  }
+
+  .seg-toggle {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: var(--seg-bg);
+    border: 1px solid var(--hairline-subtle);
+    border-radius: var(--radius-control);
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .seg-toggle button {
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--label-secondary);
+  }
+
+  .seg-toggle button.active {
+    background: var(--seg-active-bg);
+    color: var(--label);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  }
+
+  button, label.file-btn {
+    background: var(--btn-bg);
+    color: var(--label);
+    border: 1px solid var(--hairline-subtle);
+    border-radius: var(--radius-control);
+    padding: 7px 10px;
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: -0.005em;
+    cursor: pointer;
+    text-align: center;
+    transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+    user-select: none;
+  }
+
+  button:hover:not(:disabled), label.file-btn:hover {
+    background: var(--btn-hover-bg);
+    border-color: var(--hairline);
+  }
+
+  button:active:not(:disabled), label.file-btn:active {
+    transform: scale(0.985);
+  }
+
+  button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  button.active {
+    background: var(--tint);
+    color: #ffffff;
+    border-color: transparent;
+    font-weight: 600;
+  }
+
+  button.active:hover:not(:disabled) {
+    background: var(--tint-hover);
+  }
+
+  button.primary {
+    background: var(--tint);
+    border-color: transparent;
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  button.primary:hover:not(:disabled) {
+    background: var(--tint-hover);
+  }
+
+  button.danger {
+    border-color: rgba(255, 69, 58, 0.3);
+    background: var(--red-soft);
+    color: var(--red);
+  }
+
+  button.danger:hover:not(:disabled) {
+    background: rgba(255, 69, 58, 0.24);
+  }
+
+  button.sm {
+    padding: 4px 8px;
+    font-size: 11.5px;
+    border-radius: 6px;
+  }
+
+  input[type="file"] { display: none; }
+
+  .row {
+    display: flex;
+    gap: 7px;
+    align-items: center;
+  }
+
+  input[type="number"], input[type="text"], select {
+    background: var(--input-bg);
+    color: var(--label);
+    border: 1px solid var(--hairline-subtle);
+    border-radius: var(--radius-control);
+    padding: 6px 9px;
+    font-size: 12.5px;
+    width: 100%;
+    transition: border-color 0.14s ease, background-color 0.14s ease;
+  }
+
+  input[type="text"]:focus, input[type="number"]:focus, select:focus {
+    outline: none;
+    border-color: var(--tint);
+    background: var(--input-focus-bg);
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    background: rgba(128, 128, 128, 0.3);
+    border-radius: 999px;
+    outline: none;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--tint);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+  }
+
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--label-secondary);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .checkbox-row input[type="checkbox"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
+    border: 1px solid rgba(128, 128, 128, 0.45);
+    background: var(--input-bg);
+    position: relative;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .checkbox-row input[type="checkbox"]:checked {
+    background: var(--tint);
+    border-color: var(--tint);
+  }
+
+  .checkbox-row input[type="checkbox"]:checked::after {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 2px;
+    width: 4px;
+    height: 8px;
+    border: solid #ffffff;
+    border-width: 0 1.8px 1.8px 0;
+    transform: rotate(42deg);
+  }
+
+  .status-bar {
+    font-size: 12px;
+    padding: 9px 11px;
+    background: var(--tint-soft);
+    border: 1px solid rgba(10, 132, 255, 0.3);
+    border-radius: var(--radius-control);
+    color: var(--status-text);
+    line-height: 1.4;
+  }
+
+  .resizable-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    height: 150px;
+    min-height: 90px;
+    max-height: 640px;
+    overflow-y: auto;
+    resize: vertical;
+    padding-right: 2px;
+  }
+
+  .resizable-list.expanded-long {
+    height: 460px;
+  }
+
+  .boundary-row, .layer-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--hairline-subtle);
+    background: var(--row-bg);
+    font-size: 12.5px;
+  }
+
+  .boundary-row.active-boundary {
+    border-color: rgba(10, 132, 255, 0.6);
+    background: var(--tint-soft);
+  }
+
+  .color-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .boundary-name-input {
+    background: transparent !important;
+    border: 1px solid transparent !important;
+    padding: 2px 5px !important;
+    font-weight: 500;
+    font-size: 12.5px !important;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .boundary-name-input:focus {
+    background: var(--input-bg) !important;
+    border-color: var(--tint) !important;
+  }
+
+  .road-width-inline {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+
+  .road-width-inline input[type="number"] {
+    width: 56px;
+    padding: 3px 5px;
+    font-size: 11.5px;
+    text-align: right;
+  }
+
+  .road-width-unit {
+    font-size: 11px;
+    color: var(--label-secondary);
+  }
+
+  .layer-label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--label);
+  }
+
+  .icon-btn {
+    padding: 3px 7px !important;
+    font-size: 11px !important;
+    line-height: 1.2;
+    border-radius: 6px !important;
+  }
+
+  .icon-btn.locked,
+  button.locked {
+    background: rgba(255, 159, 10, 0.22);
+    border-color: rgba(255, 159, 10, 0.5);
+    color: var(--amber);
+    font-weight: 600;
+  }
+
+  .icon-btn.hidden-layer {
+    opacity: 0.42;
+  }
+
+  .parcel-editor-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+  }
+
+  .parcel-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+
+  .parcel-name-input {
+    padding: 5px 8px !important;
+    font-size: 12.5px !important;
+  }
+
+  /* Workspace & Table Docking */
+  #workspace {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    position: relative;
+    overflow: hidden;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  #canvas-wrap {
+    flex: 1 1 auto;
+    position: relative;
+    width: 100%;
+    min-height: 90px;
+    background-color: var(--canvas-bg);
+    background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+    background-size: 24px 24px;
+    overflow: hidden;
+  }
+
+  #canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  /* Top-Right Overlay Stack */
+  #rightOverlayStack {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 274px;
+    max-height: calc(100% - 24px);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    z-index: 18;
+    pointer-events: none;
+  }
+
+  #rightOverlayStack > * {
+    pointer-events: auto;
+  }
+
+  #exportPanel, #roadAreaPanel {
+    background: var(--elevated);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    box-shadow: var(--panel-shadow);
+  }
+
+  #exportPanel {
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  #roadAreaPanel {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .road-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    min-height: 36px;
+    background: rgba(128, 128, 128, 0.04);
+    border-bottom: 1px solid var(--hairline-subtle);
+    user-select: none;
+  }
+
+  #roadAreaPanel.collapsed .road-panel-header {
+    border-bottom: none;
+  }
+
+  .road-panel-body {
+    padding: 10px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  #roadAreaPanel.collapsed .road-panel-body {
+    display: none;
+  }
+
+  .export-body {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .road-area-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 250px;
+    overflow-y: auto;
+  }
+
+  .road-area-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--hairline-subtle);
+    font-size: 11.5px;
+  }
+
+  .road-area-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .road-area-name {
+    font-weight: 600;
+    color: var(--label);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .road-area-len {
+    font-weight: 600;
+    color: var(--label);
+    white-space: nowrap;
+  }
+
+  .road-area-units {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    padding-top: 4px;
+    border-top: 1px solid var(--hairline-subtle);
+    font-size: 10.5px;
+    color: var(--label-secondary);
+  }
+
+  .road-unit-cell {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .road-unit-cell strong {
+    color: var(--label);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .road-area-total-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding-top: 7px;
+    border-top: 1px solid var(--hairline-subtle);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--subtotal-text);
+  }
+
+  #hud {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    background: var(--hud-bg);
+    border: 1px solid var(--hairline);
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    font-size: 11.5px;
+    color: var(--label-secondary);
+    pointer-events: none;
+  }
+
+  #tablePanel {
+    background: var(--elevated);
+    border-top: 1px solid var(--hairline);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    z-index: 20;
+    min-height: 0;
+  }
+
+  #tablePanel.docked {
+    position: relative;
+    width: 100%;
+    height: 270px;
+    min-height: 140px;
+    max-height: calc(100vh - 110px);
+    resize: vertical;
+    overflow: hidden;
+    box-shadow: none;
+  }
+
+  #tablePanel.docked.expanded-tall {
+    height: 520px;
+  }
+
+  #tablePanel.docked.collapsed {
+    height: 38px !important;
+    min-height: 38px !important;
+    resize: none;
+  }
+
+  #tablePanel.floating {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    width: 740px;
+    min-width: 420px;
+    max-width: calc(100vw - 400px);
+    height: 430px;
+    min-height: 180px;
+    max-height: calc(100vh - 36px);
+    resize: both;
+    overflow: hidden;
+    border: 1px solid var(--hairline);
+    border-radius: 14px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  }
+
+  #tablePanel.floating.expanded-tall {
+    height: 660px;
+  }
+
+  #tablePanel.floating.collapsed {
+    height: 40px !important;
+    min-height: 40px !important;
+    resize: none;
+  }
+
+  .table-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 7px 14px;
+    background: rgba(128, 128, 128, 0.05);
+    border-bottom: 1px solid var(--hairline-subtle);
+    min-height: 37px;
+    flex-shrink: 0;
+    user-select: none;
+  }
+
+  .table-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--label);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .table-controls {
+    display: flex;
+    gap: 7px;
+    align-items: center;
+  }
+
+  .table-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  #tablePanel.collapsed .table-body {
+    display: none;
+  }
+
+  .boundary-table-block {
+    border: 1px solid var(--hairline-subtle);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--row-bg);
+    flex-shrink: 0;
+  }
+
+  .boundary-table-caption {
+    padding: 7px 12px;
+    background: rgba(128, 128, 128, 0.06);
+    font-size: 12.5px;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    border-bottom: 1px solid var(--hairline-subtle);
+  }
+
+  .parcel-header-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--label-secondary);
+  }
+
+  .parcel-orig-pill {
+    color: var(--amber);
+    font-weight: 600;
+  }
+
+  table.area-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  table.area-table th {
+    background: var(--elevated);
+    color: var(--label-tertiary);
+    text-align: left;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--hairline-subtle);
+    font-weight: 600;
+    font-size: 11.5px;
+    white-space: nowrap;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
+  table.area-table td {
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--hairline-subtle);
+    color: var(--label);
+    white-space: nowrap;
+  }
+
+  table.area-table tr.subtotal-row td {
+    background: rgba(128, 128, 128, 0.06);
+    font-weight: 600;
+    color: var(--subtotal-text);
+    border-top: 1px solid var(--hairline-subtle);
+  }
+
+  table.area-table tr.grandtotal-row td {
+    background: var(--tint-soft);
+    font-weight: 600;
+    color: var(--label);
+    border-top: 1px solid rgba(10, 132, 255, 0.45);
+  }
+
+  @media print {
+    html, body {
+      height: auto;
+      overflow: visible;
+      display: block;
+      background: #ffffff;
+      color: #000000;
+    }
+    #sidebar, #hud, #exportPanel, .table-controls, #btnCollapseRoadPanel { display: none !important; }
+    #roadAreaPanel.collapsed .road-panel-body { display: flex !important; }
+    #rightOverlayStack {
+      position: static;
+      width: 100%;
+      margin-top: 12px;
+    }
+    #roadAreaPanel { box-shadow: none; border-color: #d1d5db; }
+    #workspace { overflow: visible; height: auto; }
+    #canvas-wrap {
+      width: 100%;
+      height: 500px;
+      border: 1px solid #d1d5db;
+      background: #ffffff;
+      page-break-inside: avoid;
+    }
+    #tablePanel {
+      position: static !important;
+      width: 100% !important;
+      height: auto !important;
+      max-width: none !important;
+      max-height: none !important;
+      box-shadow: none !important;
+      border: 1px solid #d1d5db;
+      background: #ffffff;
+      color: #000000;
+      margin-top: 14px;
+    }
+    #tablePanel.collapsed .table-body { display: flex !important; }
+    .table-header { background: #f9fafb; color: #111827; }
+    .boundary-table-block { background: #ffffff; border-color: #d1d5db; }
+    .boundary-table-caption { background: #f9fafb; color: #111827; }
+    table.area-table th { background: #f3f4f6; color: #4b5563; position: static; }
+    table.area-table td { color: #111827; border-bottom-color: #e5e7eb; }
+    table.area-table tr.subtotal-row td { background: #f9fafb; color: #0369a1; }
+    table.area-table tr.grandtotal-row td { background: #eff6ff; color: #111827; }
+  }
+</style>
+</head>
+<body class="light-theme">
+
+<div id="sidebar">
+  <div class="app-header">
+    <h1>Land Plot Divider</h1>
+    <div class="sub">Subdivision geometry, road deduction &amp; unit conversion</div>
+  </div>
+
+  <!-- Top Global Undo / Redo Buttons -->
+  <div class="global-history-bar" id="globalHistoryBar">
+    <button type="button" id="btnGlobalUndo" disabled title="Undo (Ctrl/Cmd + Z)">↩ Undo</button>
+    <button type="button" id="btnGlobalRedo" disabled title="Redo (Ctrl/Cmd + Y)">↪ Redo</button>
+  </div>
+
+  <!-- Top Card: Map, Units & Appearance -->
+  <div class="card">
+    <div class="card-title">Map, Units &amp; Appearance</div>
+    <div class="seg-toggle" id="themeToggle" title="Switch between Dark and Light theme">
+      <button type="button" data-theme="dark">Dark Theme</button>
+      <button type="button" data-theme="light" class="active">Light Theme</button>
+    </div>
+    <div class="btn-grid">
+      <label class="file-btn">
+        Upload Map / Naksa
+        <input type="file" id="imgUpload" accept="image/*" />
+      </label>
+      <button id="btnResetView">Fit to View</button>
+      <button id="btnZoomIn">Zoom In</button>
+      <button id="btnZoomOut">Zoom Out</button>
+    </div>
+    <div class="row" style="font-size:12px; color:var(--label-secondary);">
+      <span>Opacity</span>
+      <input type="range" id="imgOpacity" min="0.1" max="1" step="0.05" value="0.85" style="flex:1;" />
+    </div>
+    <label class="checkbox-row">
+      <input type="checkbox" id="chkEdgeLabels" checked />
+      <span>Show edge dimensions</span>
+    </label>
+    <label class="checkbox-row">
+      <input type="checkbox" id="chkShowRefLine" checked />
+      <span>Show reference scale line</span>
+    </label>
+    <label class="checkbox-row">
+      <input type="checkbox" id="chkAreaLabels" checked />
+      <span>Show area labels</span>
+    </label>
+
+    <div class="section-divider"></div>
+
+    <div class="btn-grid">
+      <div class="seg-toggle" id="lengthUnitToggle" title="Edge and canvas area unit (m / sq.m or ft / sq.ft)">
+        <button type="button" data-len-unit="m" class="active">Edge: m</button>
+        <button type="button" data-len-unit="ft">Edge: ft</button>
+      </div>
+      <div class="seg-toggle" id="tradUnitToggle" title="Traditional area unit">
+        <button type="button" data-trad-unit="RAPD" class="active">RAPD</button>
+        <button type="button" data-trad-unit="BKD">BKD</button>
+      </div>
+    </div>
+    <button id="modeScale" data-mode="scale">Calibrate Scale</button>
+    <div class="row">
+      <input type="number" id="refDist" class="num" value="100" min="0.01" step="any" placeholder="Known distance" />
+      <select id="refUnit" style="width: 102px;" title="Reference scale length unit">
+        <option value="m" selected>Scale: m</option>
+        <option value="ft">Scale: ft</option>
+      </select>
+    </div>
+    <button type="button" id="btnLockRefLineInline" title="Lock or unlock reference line">Ref Line: Unlocked</button>
+    <div id="scaleReadout" class="num" style="font-size:11.5px; color:var(--label-secondary);">
+      Scale: 1 px = 1 m (default)
+    </div>
+  </div>
+
+  <!-- Parcels Card -->
+  <div class="card">
+    <div class="card-title">
+      <span>Parcels</span>
+      <div class="card-title-actions">
+        <button type="button" class="sm" data-expand-list="boundaryList">Expand</button>
+        <button id="btnAddBoundary" class="sm primary">New Parcel</button>
+      </div>
+    </div>
+    <div id="boundaryList" class="resizable-list" title="Drag bottom edge to make taller"></div>
+  </div>
+
+  <!-- Tools & History Card -->
+  <div class="card">
+    <div class="card-title">Tools &amp; History</div>
+    <div class="btn-grid">
+      <button id="modePan" data-mode="pan">Pan View</button>
+      <button id="modePoly" data-mode="poly" class="active">Draw Parcel</button>
+      <button id="modeSplit" data-mode="split">Split Line</button>
+      <button id="btnClosePoly" class="primary">Close Parcel</button>
+    </div>
+    <div class="btn-grid">
+      <button id="btnUndoPoly">Undo Vertex</button>
+      <button id="btnRedoPoly">Redo Vertex</button>
+      <button id="btnUndoSplit">Undo Split</button>
+      <button id="btnRedoSplit">Redo Split</button>
+      <button id="btnClearSplits">Clear Splits</button>
+      <button id="btnClearBoundary" class="danger">Clear Parcel</button>
+    </div>
+  </div>
+
+  <!-- Draw Road Button Directly Above Roads Card -->
+  <button id="modeRoadAboveCard" data-mode="road">Draw Road</button>
+
+  <!-- Roads Card -->
+  <div class="card" id="roadsCard">
+    <div class="card-title">
+      <span>Roads</span>
+      <div class="card-title-actions">
+        <button type="button" class="sm primary" id="btnStartNewRoad">+ New Road</button>
+        <button type="button" class="sm" id="btnFinishRoad" disabled>Finish</button>
+      </div>
+    </div>
+    <div id="roadList" style="display:flex; flex-direction:column; gap:6px; max-height:170px; overflow-y:auto;">
+      <div style="font-size:12px; color:var(--label-secondary);">Drag road nodes or edges anytime to adjust road position.</div>
+    </div>
+  </div>
+
+  <!-- Layers Card -->
+  <div class="card">
+    <div class="card-title">
+      <span>Layers</span>
+      <button type="button" class="sm" data-expand-list="layerManagerList">Expand</button>
+    </div>
+    <div class="btn-grid">
+      <button id="btnToggleAllParcels" class="sm">Parcels: ON</button>
+      <button id="btnToggleAllSubparcels" class="sm">Sub-parcels: ON</button>
+    </div>
+    <div id="layerManagerList" class="resizable-list" title="Drag bottom edge to make taller"></div>
+  </div>
+
+  <!-- Sub-Parcel Labels Card -->
+  <div class="card">
+    <div class="card-title">
+      <span>Sub-Parcel Labels</span>
+      <button type="button" class="sm" data-expand-list="parcelNameEditors">Expand</button>
+    </div>
+    <div style="font-size:11px; color:var(--label-tertiary);">
+      Text before <b>,</b> sets color &amp; subtotal group (e.g. <b>subparcelA, 1</b>).
+    </div>
+    <div id="parcelNameEditors" class="resizable-list" title="Drag bottom edge to make taller" style="font-size:12px; color:var(--label-secondary);">
+      Close a parcel to label subdivisions (e.g. <b>subparcelA, 1</b>).
+    </div>
+  </div>
+
+  <div class="status-bar" id="statusBar">
+    Click corners to trace a parcel. Right-click closes (3+ pts) or cancels.
+  </div>
+</div>
+
+<div id="workspace">
+  <div id="canvas-wrap">
+    <canvas id="canvas"></canvas>
+
+    <!-- Top-Right Overlay Stack -->
+    <div id="rightOverlayStack">
+      <div id="exportPanel">
+        <div class="card-title">Export &amp; Project</div>
+        <div class="export-body">
+          <div class="btn-grid">
+            <button id="btnExportProject" class="primary sm">Export (.mht)</button>
+            <label class="file-btn" style="padding:4px 8px; font-size:11.5px; border-radius:6px;">
+              Import
+              <input type="file" id="projectUpload" accept=".mht,.mhtml,.json,.txt" />
+            </label>
+            <button id="btnExportPng" class="sm">Save PNG</button>
+            <button id="btnPrintPdf" class="sm">Print / PDF</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="roadAreaPanel">
+        <div class="road-panel-header" id="roadPanelHeader">
+          <span class="card-title" style="margin:0;">Road Details</span>
+          <div class="card-title-actions">
+            <span id="roadCountBadge" class="num" style="font-size:11px; color:var(--label-secondary);">0 roads</span>
+            <button type="button" class="sm" id="btnCollapseRoadPanel">Collapse</button>
+          </div>
+        </div>
+        <div class="road-panel-body">
+          <div id="roadAreaList" class="road-area-list">
+            <div style="font-size:11.5px; color:var(--label-secondary);">No roads drawn yet.</div>
+          </div>
+          <div id="roadAreaTotalBar" class="road-area-total-bar num" style="display:none;"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="hud" class="num">Scroll: Zoom · Space + Drag: Pan · Ctrl+Z/Y: Undo/Redo · Right-click: Close/Cancel</div>
+  </div>
+
+  <div id="tablePanel" class="docked" title="Drag top or bottom edge to resize vertically">
+    <div class="table-header" id="tableHeader">
+      <div class="table-title">
+        <span>Area Schedule &amp; Subtotals</span>
+        <span id="tableSummaryBadge" class="num" style="font-size:11.5px; color:var(--label-secondary); font-weight:400;"></span>
+      </div>
+      <div class="table-controls">
+        <div class="seg-toggle" id="tableTradToggle">
+          <button type="button" data-trad-unit="RAPD" class="active">RAPD</button>
+          <button type="button" data-trad-unit="BKD">BKD</button>
+        </div>
+        <button id="btnExpandTableTall" class="sm" title="Expand or restore schedule height">Tall</button>
+        <button id="btnToggleDock" class="sm">Float</button>
+        <button id="btnCollapseTable" class="sm">Collapse</button>
+      </div>
+    </div>
+    <div class="table-body" id="tablesContainer">
+      <div style="font-size:12.5px; color:var(--label-secondary);">Close a parcel to calculate subdivision areas and group subtotals.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const wrap = document.getElementById('canvas-wrap');
+const tablePanel = document.getElementById('tablePanel');
+const tableHeader = document.getElementById('tableHeader');
+const roadAreaPanel = document.getElementById('roadAreaPanel');
+
+const ROAD_COLOR_DARK = '#111827';
+const ROAD_COLOR_STROKE = '#18181b';
+const ROAD_COLOR_FILL = 'rgba(17, 24, 39, 0.34)';
+const ROAD_COLOR_PREVIEW_FILL = 'rgba(17, 24, 39, 0.18)';
+const SQM_TO_SQFT = 10.7639104;
+const FT_TO_M = 0.3048;
+const MAX_UNDO_STEPS = 100;
+const MAX_REDO_STEPS = 100;
+
+let width = 0, height = 0;
+function resizeCanvas() {
+  const rect = wrap.getBoundingClientRect();
+  width = Math.max(100, Math.floor(rect.width));
+  height = Math.max(80, Math.floor(rect.height));
+  canvas.width = width;
+  canvas.height = height;
+  draw();
+}
+window.addEventListener('resize', resizeCanvas);
+
+// Observe table panel vertical resize (e.g., via CSS resize handle) so canvas stays synced
+if (typeof ResizeObserver !== 'undefined') {
+  const tableResizeObserver = new ResizeObserver(() => {
+    if (!isFloating) resizeCanvas();
+  });
+  tableResizeObserver.observe(tablePanel);
+}
+
+// View & Application State
+let view = { scale: 1, offsetX: 80, offsetY: 80 };
+let themeMode = 'light';
+let bgImage = null;
+let bgImageDataUrl = null;
+let bgOpacity = 0.85;
+let showEdgeLabels = true;
+let showRefLine = true;
+let showAreaLabels = true;
+let showAllParcels = true;
+let showAllSubparcels = true;
+let showRoads = true;
+let lockRefLine = false;
+let lengthUnit = 'm';
+let tradUnit = 'RAPD';
+
+let mode = 'poly';
+let spaceDown = false;
+
+let scalePts = [];
+let metersPerPixel = 1.0;
+
+let boundaryCounter = 1;
+let boundaries = [];
+let activeBoundaryId = null;
+let activeSplitPts = [];
+
+let roadCounter = 1;
+let roads = [];
+let activeRoadId = null;
+let activeRoadPts = [];
+let defaultRoadWidthValue = 6;
+let snapIndicator = null;
+
+// Global Undo / Redo Stacks (up to 100 undo steps & 100 redo steps from current step)
+let globalUndoStack = [];
+let globalRedoStack = [];
+let isApplyingGlobalHistory = false;
+
+let isFloating = false;
+let isDraggingTable = false;
+let tableDragOffset = { x: 0, y: 0 };
+
+let isPanning = false;
+let panStart = { x: 0, y: 0 };
+let activePointers = new Map();
+let pinchStartDist = 0;
+let pinchStartScale = 1;
+let pinchStartMid = { x: 0, y: 0 };
+let pinchStartOffset = { x: 0, y: 0 };
+let dragTarget = null;
+let mouseWorld = { x: 0, y: 0 };
+
+function fin(v, fallback = 0) {
+  return (typeof v === 'number' && Number.isFinite(v)) ? v : fallback;
+}
+
+function safeMetersPerPixel() {
+  return (typeof metersPerPixel === 'number' && Number.isFinite(metersPerPixel) && metersPerPixel > 0)
+    ? metersPerPixel
+    : 1.0;
+}
+
+function fmtNum(val, decimals = 2) {
+  const safe = fin(val, 0);
+  return safe.toLocaleString(undefined, { maximumFractionDigits: decimals });
+}
+
+// ---------------------------------------------------------------------------
+// Global Undo / Redo Engine (Max 100 Undo & 100 Redo Steps from Current)
+// ---------------------------------------------------------------------------
+
+function captureGlobalSnapshot() {
+  return {
+    boundaryCounter,
+    activeBoundaryId,
+    boundaries: boundaries.map(b => ({
+      id: b.id,
+      name: b.name,
+      polygon: b.polygon.map(p => ({ x: fin(p.x), y: fin(p.y) })),
+      closed: Boolean(b.closed),
+      splitLines: (b.splitLines || []).map(line => line.map(p => ({ x: fin(p.x), y: fin(p.y) }))),
+      parcelNames: { ...(b.parcelNames || {}) },
+      visible: b.visible !== false,
+      locked: Boolean(b.locked),
+      splitsLocked: Boolean(b.splitsLocked),
+      hiddenGroups: { ...(b.hiddenGroups || {}) }
+    })),
+    roadCounter,
+    roads: roads.map(r => ({
+      id: r.id,
+      name: r.name,
+      nodes: (r.nodes || []).map(pt => ({ x: fin(pt.x), y: fin(pt.y) })),
+      widthVal: typeof r.widthVal === 'number' ? r.widthVal : defaultRoadWidthValue,
+      widthUnit: r.widthUnit === 'ft' ? 'ft' : 'm'
+    })),
+    defaultRoadWidthValue,
+    scalePts: scalePts.map(p => ({ x: fin(p.x), y: fin(p.y) })),
+    metersPerPixel,
+    refDist: parseFloat(document.getElementById('refDist').value) || 100,
+    refUnit: document.getElementById('refUnit').value,
+    lengthUnit,
+    tradUnit
+  };
+}
+
+function snapshotsEqual(a, b) {
+  if (!a || !b) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function trimStackToMax(stack, maxSteps) {
+  while (stack.length > maxSteps) {
+    stack.shift();
+  }
+}
+
+function recordGlobalHistory(force = false) {
+  if (isApplyingGlobalHistory) return;
+  const snap = captureGlobalSnapshot();
+  const top = globalUndoStack[globalUndoStack.length - 1];
+  if (!force && top && snapshotsEqual(top, snap)) return;
+
+  globalUndoStack.push(snap);
+  trimStackToMax(globalUndoStack, MAX_UNDO_STEPS);
+  globalRedoStack = [];
+  updateUndoRedoButtons();
+}
+
+function restoreGlobalSnapshot(snap) {
+  if (!snap) return;
+  isApplyingGlobalHistory = true;
+  try {
+    activeRoadId = null;
+    activeRoadPts = [];
+    activeSplitPts = [];
+    snapIndicator = null;
+    dragTarget = null;
+
+    boundaryCounter = snap.boundaryCounter || 1;
+    boundaries = (snap.boundaries || []).map(b => ({
+      id: b.id,
+      name: b.name || 'Parcel',
+      polygon: (b.polygon || []).map(p => ({ x: fin(p.x), y: fin(p.y) })),
+      closed: Boolean(b.closed),
+      splitLines: (b.splitLines || []).map(line => line.map(p => ({ x: fin(p.x), y: fin(p.y) }))),
+      parcelNames: { ...(b.parcelNames || {}) },
+      visible: b.visible !== false,
+      locked: Boolean(b.locked),
+      splitsLocked: Boolean(b.splitsLocked),
+      hiddenGroups: { ...(b.hiddenGroups || {}) }
+    }));
+    if (boundaries.length === 0) {
+      const b1 = createBoundary('Parcel 1');
+      boundaries = [b1];
+    }
+    activeBoundaryId = boundaries.some(b => b.id === snap.activeBoundaryId)
+      ? snap.activeBoundaryId
+      : boundaries[0].id;
+
+    roadCounter = snap.roadCounter || 1;
+    roads = (snap.roads || []).map(r => normalizeRoad(r));
+    defaultRoadWidthValue = typeof snap.defaultRoadWidthValue === 'number' ? snap.defaultRoadWidthValue : 6;
+
+    scalePts = (snap.scalePts || []).map(p => ({ x: fin(p.x), y: fin(p.y) }));
+    metersPerPixel = (typeof snap.metersPerPixel === 'number' && snap.metersPerPixel > 0) ? snap.metersPerPixel : 1.0;
+
+    if (typeof snap.refDist === 'number') document.getElementById('refDist').value = snap.refDist;
+    if (snap.refUnit === 'm' || snap.refUnit === 'ft') document.getElementById('refUnit').value = snap.refUnit;
+    if (snap.lengthUnit === 'm' || snap.lengthUnit === 'ft') lengthUnit = snap.lengthUnit;
+    if (snap.tradUnit === 'RAPD' || snap.tradUnit === 'BKD') tradUnit = snap.tradUnit;
+    syncUnitToggles();
+
+    const readout = document.getElementById('scaleReadout');
+    const distVal = parseFloat(document.getElementById('refDist').value);
+    const rUnit = document.getElementById('refUnit').value;
+    if (scalePts.length === 2 && distVal > 0) {
+      readout.innerHTML = `Calibrated (${distVal} ${rUnit}): <b>1 px = ${metersPerPixel.toFixed(3)} m</b> (${(metersPerPixel / FT_TO_M).toFixed(3)} ft)`;
+      readout.style.color = getCssVar('--green');
+    } else {
+      readout.textContent = `Scale: 1 px = 1 ${lengthUnit} (ref in ${rUnit})`;
+      readout.style.color = '';
+    }
+
+    updateStatus();
+    refreshAllUI();
+  } finally {
+    isApplyingGlobalHistory = false;
+  }
+}
+
+function performGlobalUndo() {
+  if (globalUndoStack.length === 0) return;
+  const currentSnap = captureGlobalSnapshot();
+  let targetSnap = globalUndoStack.pop();
+
+  if (snapshotsEqual(targetSnap, currentSnap) && globalUndoStack.length > 0) {
+    globalRedoStack.push(currentSnap);
+    trimStackToMax(globalRedoStack, MAX_REDO_STEPS);
+    targetSnap = globalUndoStack.pop();
+  } else {
+    globalRedoStack.push(currentSnap);
+    trimStackToMax(globalRedoStack, MAX_REDO_STEPS);
+  }
+
+  restoreGlobalSnapshot(targetSnap);
+}
+
+function performGlobalRedo() {
+  if (globalRedoStack.length === 0) return;
+  const currentSnap = captureGlobalSnapshot();
+  const nextSnap = globalRedoStack.pop();
+
+  globalUndoStack.push(currentSnap);
+  trimStackToMax(globalUndoStack, MAX_UNDO_STEPS);
+
+  restoreGlobalSnapshot(nextSnap);
+}
+
+// ---------------------------------------------------------------------------
+// Geometry & Parcel-Anchored Road Corridor Area Deduction
+// ---------------------------------------------------------------------------
+
+function signedArea2(pts) {
+  let sum = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const ax = fin(a && a.x), ay = fin(a && a.y);
+    const bx = fin(b && b.x), by = fin(b && b.y);
+    sum += ax * by - bx * ay;
+  }
+  return fin(sum, 0);
+}
+
+function polygonPixelArea(pts) {
+  if (!pts || pts.length < 3) return 0;
+  return Math.max(0, Math.abs(signedArea2(pts)) / 2);
+}
+
+function polygonCentroid(pts) {
+  if (!pts || pts.length === 0) return { x: 0, y: 0 };
+  let cx = 0, cy = 0, area = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    const ax = fin(a && a.x), ay = fin(a && a.y);
+    const bx = fin(b && b.x), by = fin(b && b.y);
+    const f = ax * by - bx * ay;
+    cx += (ax + bx) * f;
+    cy += (ay + by) * f;
+    area += f;
+  }
+  if (Math.abs(area) < 1e-6 || !Number.isFinite(cx) || !Number.isFinite(cy)) {
+    let sx = 0, sy = 0, cnt = 0;
+    for (const p of pts) {
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+        sx += p.x; sy += p.y; cnt++;
+      }
+    }
+    return cnt > 0 ? { x: sx / cnt, y: sy / cnt } : { x: 0, y: 0 };
+  }
+  return { x: cx / (3 * area), y: cy / (3 * area) };
+}
+
+function pointInPolygonStrict(pt, poly) {
+  if (!poly || poly.length < 3) return false;
+  const px = fin(pt && pt.x), py = fin(pt && pt.y);
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = fin(poly[i] && poly[i].x), yi = fin(poly[i] && poly[i].y);
+    const xj = fin(poly[j] && poly[j].x), yj = fin(poly[j] && poly[j].y);
+    const dy = yj - yi;
+    const intersect = ((yi > py) !== (yj > py)) &&
+      (px < (xj - xi) * (py - yi) / (Math.abs(dy) < 1e-12 ? (dy >= 0 ? 1e-12 : -1e-12) : dy) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function closestPointOnSegmentWorld(P, A, B) {
+  const px = fin(P && P.x), py = fin(P && P.y);
+  const ax = fin(A && A.x), ay = fin(A && A.y);
+  const bx = fin(B && B.x), by = fin(B && B.y);
+  const dx = bx - ax, dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  if (len2 < 1e-12) return { point: { x: ax, y: ay }, t: 0, distWorld: Math.hypot(px - ax, py - ay) };
+  let t = ((px - ax) * dx + (py - ay) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  const pt = { x: ax + t * dx, y: ay + t * dy };
+  return { point: pt, t, distWorld: Math.hypot(px - pt.x, py - pt.y) };
+}
+
+function isNearAnySplitLine(pt, otherSplits, tol = 3.0) {
+  return otherSplits.some(spLine =>
+    spLine && spLine.length === 2 && closestPointOnSegmentWorld(pt, spLine[0], spLine[1]).distWorld <= tol
+  );
+}
+
+function isNearPolygonBoundary(pt, poly, tol = 3.0) {
+  if (!poly || poly.length < 2) return false;
+  for (let i = 0; i < poly.length; i++) {
+    if (closestPointOnSegmentWorld(pt, poly[i], poly[(i + 1) % poly.length]).distWorld <= tol) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getRoadStrips(road) {
+  const nodes = road.nodes || [];
+  if (nodes.length < 2) return [];
+  const wVal = typeof road.widthVal === 'number' && road.widthVal > 0 ? road.widthVal : defaultRoadWidthValue;
+  const wUnit = road.widthUnit || lengthUnit;
+  const widthM = wUnit === 'ft' ? wVal * FT_TO_M : wVal;
+  const pxWidth = widthM / safeMetersPerPixel();
+  const halfPx = pxWidth / 2;
+  if (!Number.isFinite(halfPx) || halfPx <= 0.05) return [];
+
+  const strips = [];
+  for (let i = 0; i < nodes.length - 1; i++) {
+    const ax = fin(nodes[i] && nodes[i].x), ay = fin(nodes[i] && nodes[i].y);
+    const bx = fin(nodes[i + 1] && nodes[i + 1].x), by = fin(nodes[i + 1] && nodes[i + 1].y);
+    const dx = bx - ax, dy = by - ay;
+    const len = Math.hypot(dx, dy);
+    if (len < 0.01) continue;
+    const ux = dx / len, uy = dy / len;
+    const nx = -uy, ny = ux;
+    const minX = Math.min(ax, bx) - halfPx;
+    const maxX = Math.max(ax, bx) + halfPx;
+    const minY = Math.min(ay, by) - halfPx;
+    const maxY = Math.max(ay, by) + halfPx;
+    strips.push({ ax, ay, ux, uy, len, nx, ny, halfPx, minX, maxX, minY, maxY });
+  }
+  return strips;
+}
+
+function pointInAnyRoadStrip(x, y, strips) {
+  for (let i = 0; i < strips.length; i++) {
+    const s = strips[i];
+    if (x < s.minX || x > s.maxX || y < s.minY || y > s.maxY) continue;
+    const dx = x - s.ax, dy = y - s.ay;
+    const along = dx * s.ux + dy * s.uy;
+    if (along < 0 || along > s.len) continue;
+    const perp = Math.abs(dx * s.nx + dy * s.ny);
+    if (perp <= s.halfPx) return true;
+  }
+  return false;
+}
+
+function computeRoadAreaInsidePolygonPx(poly, roadStrips, grossPxArea) {
+  if (!poly || poly.length < 3 || !roadStrips || roadStrips.length === 0 || grossPxArea <= 0) return 0;
+
+  let pMinX = Infinity, pMinY = Infinity, pMaxX = -Infinity, pMaxY = -Infinity;
+  for (const pt of poly) {
+    const x = fin(pt && pt.x), y = fin(pt && pt.y);
+    if (x < pMinX) pMinX = x;
+    if (y < pMinY) pMinY = y;
+    if (x > pMaxX) pMaxX = x;
+    if (y > pMaxY) pMaxY = y;
+  }
+
+  const boxW = pMaxX - pMinX;
+  const boxH = pMaxY - pMinY;
+  if (boxW <= 0.05 || boxH <= 0.05) return 0;
+
+  let anyStripOverlapsBox = false;
+  for (let i = 0; i < roadStrips.length; i++) {
+    const s = roadStrips[i];
+    if (!(s.maxX < pMinX || s.minX > pMaxX || s.maxY < pMinY || s.minY > pMaxY)) {
+      anyStripOverlapsBox = true;
+      break;
+    }
+  }
+  if (!anyStripOverlapsBox) return 0;
+
+  const cols = 80;
+  const rows = 80;
+  const cellW = boxW / cols;
+  const cellH = boxH / rows;
+  const cellArea = cellW * cellH;
+
+  const subOffsets = [-1 / 3, 0, 1 / 3];
+  let coveredArea = 0;
+
+  for (let r = 0; r < rows; r++) {
+    const cellTop = pMinY + r * cellH;
+    for (let c = 0; c < cols; c++) {
+      const cellLeft = pMinX + c * cellW;
+      const cx = cellLeft + 0.5 * cellW;
+      const cy = cellTop + 0.5 * cellH;
+
+      if (!pointInPolygonStrict({ x: cx, y: cy }, poly) && !pointInAnyRoadStrip(cx, cy, roadStrips)) {
+        continue;
+      }
+
+      let hits = 0;
+      for (let sy = 0; sy < 3; sy++) {
+        const py = cellTop + (0.5 + subOffsets[sy]) * cellH;
+        for (let sx = 0; sx < 3; sx++) {
+          const px = cellLeft + (0.5 + subOffsets[sx]) * cellW;
+          if (pointInPolygonStrict({ x: px, y: py }, poly) && pointInAnyRoadStrip(px, py, roadStrips)) {
+            hits++;
+          }
+        }
+      }
+      if (hits > 0) {
+        coveredArea += cellArea * (hits / 9);
+      }
+    }
+  }
+
+  return Math.max(0, Math.min(grossPxArea, fin(coveredArea, 0)));
+}
+
+// ---------------------------------------------------------------------------
+// Theme, Units & State Management
+// ---------------------------------------------------------------------------
+
+function getCssVar(name) {
+  return getComputedStyle(document.body).getPropertyValue(name).trim();
+}
+
+function syncThemeToggle() {
+  document.body.classList.toggle('light-theme', themeMode === 'light');
+  document.querySelectorAll('[data-theme]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.theme === themeMode);
+  });
+}
+
+function setTheme(newTheme) {
+  themeMode = newTheme === 'dark' ? 'dark' : 'light';
+  syncThemeToggle();
+  draw();
+}
+
+document.querySelectorAll('[data-theme]').forEach(btn => {
+  btn.addEventListener('click', () => setTheme(btn.dataset.theme));
+});
+
+document.querySelectorAll('[data-expand-list]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const listEl = document.getElementById(btn.dataset.expandList);
+    if (!listEl) return;
+    listEl.style.height = '';
+    const isExpanded = listEl.classList.toggle('expanded-long');
+    btn.textContent = isExpanded ? 'Compact' : 'Expand';
+    btn.classList.toggle('active', isExpanded);
+  });
+});
+
+document.getElementById('btnCollapseRoadPanel').addEventListener('click', e => {
+  e.stopPropagation();
+  const collapsed = roadAreaPanel.classList.toggle('collapsed');
+  document.getElementById('btnCollapseRoadPanel').textContent = collapsed ? 'Expand' : 'Collapse';
+});
+
+const GROUP_COLORS = [
+  { fill: 'rgba(10, 132, 255, 0.24)', stroke: '#0a84ff' },
+  { fill: 'rgba(48, 209, 88, 0.24)', stroke: '#30d158' },
+  { fill: 'rgba(255, 159, 10, 0.24)', stroke: '#ff9f0a' },
+  { fill: 'rgba(191, 90, 242, 0.24)', stroke: '#bf5af2' },
+  { fill: 'rgba(255, 55, 95, 0.24)', stroke: '#ff375f' },
+  { fill: 'rgba(100, 210, 255, 0.24)', stroke: '#64d2ff' },
+  { fill: 'rgba(255, 214, 10, 0.24)', stroke: '#ffd60a' },
+  { fill: 'rgba(94, 92, 230, 0.24)', stroke: '#5e5ce6' }
+];
+
+const UNSPLIT_PALETTES = [
+  { fill: 'rgba(10, 132, 255, 0.18)', stroke: '#0a84ff' },
+  { fill: 'rgba(48, 209, 88, 0.18)', stroke: '#30d158' },
+  { fill: 'rgba(255, 159, 10, 0.18)', stroke: '#ff9f0a' },
+  { fill: 'rgba(191, 90, 242, 0.18)', stroke: '#bf5af2' }
+];
+
+function createBoundary(name = null) {
+  const idx = boundaryCounter++;
+  return {
+    id: 'b_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+    name: name || `Parcel ${idx}`,
+    polygon: [],
+    closed: false,
+    splitLines: [],
+    parcelNames: {},
+    visible: true,
+    locked: false,
+    splitsLocked: false,
+    hiddenGroups: {}
+  };
+}
+
+function createRoad(nodes = [], widthVal = defaultRoadWidthValue, name = null) {
+  const idx = roadCounter++;
+  return {
+    id: 'r_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+    name: name || `Road ${idx}`,
+    nodes: nodes.map(pt => ({ x: fin(pt && pt.x), y: fin(pt && pt.y) })),
+    widthVal: Math.max(0.01, Number(widthVal) || 6),
+    widthUnit: lengthUnit
+  };
+}
+
+function normalizeRoad(r) {
+  const rawNodes = Array.isArray(r.nodes)
+    ? r.nodes
+    : [r.p1, r.p2].filter(Boolean);
+  return {
+    id: r.id,
+    name: r.name || 'Road',
+    nodes: rawNodes.map(pt => ({ x: fin(pt && pt.x), y: fin(pt && pt.y) })),
+    widthVal: typeof r.widthVal === 'number' && r.widthVal > 0 ? r.widthVal : defaultRoadWidthValue,
+    widthUnit: r.widthUnit === 'ft' ? 'ft' : 'm'
+  };
+}
+
+function getRoadWidthInCurrentUnit(road) {
+  const wVal = typeof road.widthVal === 'number' && road.widthVal > 0 ? road.widthVal : defaultRoadWidthValue;
+  const wUnit = road.widthUnit || lengthUnit;
+  if (wUnit === lengthUnit) return Number(wVal.toFixed(2));
+  return lengthUnit === 'ft'
+    ? Number((wVal / FT_TO_M).toFixed(2))
+    : Number((wVal * FT_TO_M).toFixed(2));
+}
+
+function getActiveBoundary() {
+  return boundaries.find(b => b.id === activeBoundaryId) || boundaries[0];
+}
+
+const historyStore = new Map();
+function getHistory(boundaryId) {
+  if (!historyStore.has(boundaryId)) {
+    historyStore.set(boundaryId, {
+      polyUndo: [],
+      polyRedo: [],
+      splitUndo: [],
+      splitRedo: []
+    });
+  }
+  return historyStore.get(boundaryId);
+}
+
+function snapshotPoly(b) {
+  const h = getHistory(b.id);
+  h.polyUndo.push({ polygon: b.polygon.map(p => ({ ...p })), closed: b.closed });
+  h.polyRedo = [];
+  recordGlobalHistory();
+}
+
+function snapshotSplits(b) {
+  const h = getHistory(b.id);
+  h.splitUndo.push(b.splitLines.map(line => line.map(p => ({ ...p }))));
+  h.splitRedo = [];
+  recordGlobalHistory();
+}
+
+function updateUndoRedoButtons() {
+  const b = getActiveBoundary();
+  const h = b ? getHistory(b.id) : null;
+  document.getElementById('btnUndoPoly').disabled = !h || h.polyUndo.length === 0;
+  document.getElementById('btnRedoPoly').disabled = !h || h.polyRedo.length === 0;
+  document.getElementById('btnUndoSplit').disabled = !h || h.splitUndo.length === 0 || activeSplitPts.length > 0;
+  document.getElementById('btnRedoSplit').disabled = !h || h.splitRedo.length === 0;
+  document.getElementById('btnFinishRoad').disabled = activeRoadPts.length < 2;
+
+  document.getElementById('btnGlobalUndo').disabled = globalUndoStack.length === 0;
+  document.getElementById('btnGlobalRedo').disabled = globalRedoStack.length === 0;
+}
+
+function syncModeButtons() {
+  document.querySelectorAll('[data-mode]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === mode);
+  });
+}
+
+function syncUnitToggles() {
+  document.querySelectorAll('[data-len-unit]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.lenUnit === lengthUnit);
+  });
+  document.querySelectorAll('[data-trad-unit]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tradUnit === tradUnit);
+  });
+}
+
+function syncRefLockButton() {
+  const inlineBtn = document.getElementById('btnLockRefLineInline');
+  if (inlineBtn) {
+    inlineBtn.textContent = lockRefLine ? 'Ref Line: Locked' : 'Ref Line: Unlocked';
+    inlineBtn.classList.toggle('locked', lockRefLine);
+  }
+}
+
+function toggleRefLineLock() {
+  lockRefLine = !lockRefLine;
+  syncRefLockButton();
+  renderLayerManager();
+}
+
+document.getElementById('btnLockRefLineInline').addEventListener('click', toggleRefLineLock);
+
+function setLengthUnit(newUnit) {
+  const prevUnit = lengthUnit;
+  lengthUnit = newUnit === 'ft' ? 'ft' : 'm';
+  if (prevUnit !== lengthUnit) {
+    defaultRoadWidthValue = lengthUnit === 'ft'
+      ? Number((defaultRoadWidthValue / FT_TO_M).toFixed(2))
+      : Number((defaultRoadWidthValue * FT_TO_M).toFixed(2));
+  }
+  syncUnitToggles();
+  if (scalePts.length < 2) {
+    recalcScale();
+  } else {
+    recordGlobalHistory();
+    refreshAllUI();
+  }
+}
+
+function setTradUnit(newTrad) {
+  tradUnit = newTrad === 'BKD' ? 'BKD' : 'RAPD';
+  syncUnitToggles();
+  renderRoadUI();
+  renderTables();
+  draw();
+}
+
+document.querySelectorAll('[data-len-unit]').forEach(btn => {
+  btn.addEventListener('click', () => setLengthUnit(btn.dataset.lenUnit));
+});
+
+document.querySelectorAll('[data-trad-unit]').forEach(btn => {
+  btn.addEventListener('click', () => setTradUnit(btn.dataset.tradUnit));
+});
+
+document.getElementById('btnGlobalUndo').addEventListener('click', performGlobalUndo);
+document.getElementById('btnGlobalRedo').addEventListener('click', performGlobalRedo);
+
+function initBoundaries() {
+  const b1 = createBoundary('Parcel 1');
+  boundaries = [b1];
+  activeBoundaryId = b1.id;
+  getHistory(b1.id);
+  globalUndoStack = [captureGlobalSnapshot()];
+  globalRedoStack = [];
+}
+
+function screenToWorld(sx, sy) {
+  const sc = (typeof view.scale === 'number' && Number.isFinite(view.scale) && view.scale > 0) ? view.scale : 1;
+  const ox = fin(view.offsetX, 0);
+  const oy = fin(view.offsetY, 0);
+  return {
+    x: fin((fin(sx, 0) - ox) / sc, 0),
+    y: fin((fin(sy, 0) - oy) / sc, 0)
+  };
+}
+
+function worldToScreen(wx, wy) {
+  const sc = (typeof view.scale === 'number' && Number.isFinite(view.scale) && view.scale > 0) ? view.scale : 1;
+  return {
+    x: fin(wx, 0) * sc + fin(view.offsetX, 0),
+    y: fin(wy, 0) * sc + fin(view.offsetY, 0)
+  };
+}
+
+function finishActiveRoadChain() {
+  let committed = false;
+  if (activeRoadPts.length >= 2) {
+    const cleanNodes = [];
+    for (const pt of activeRoadPts) {
+      const prev = cleanNodes[cleanNodes.length - 1];
+      if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) > 0.5) {
+        cleanNodes.push({ x: fin(pt.x), y: fin(pt.y) });
+      }
+    }
+    if (cleanNodes.length >= 2) {
+      const existing = roads.find(r => r.id === activeRoadId);
+      if (existing) existing.nodes = cleanNodes;
+      else roads.push(createRoad(cleanNodes, defaultRoadWidthValue));
+      committed = true;
+    } else if (activeRoadId) {
+      roads = roads.filter(r => r.id !== activeRoadId);
+    }
+  } else if (activeRoadId) {
+    roads = roads.filter(r => r.id !== activeRoadId);
+  }
+  activeRoadId = null;
+  activeRoadPts = [];
+  snapIndicator = null;
+  if (committed) recordGlobalHistory();
+}
+
+function setMode(newMode) {
+  if (mode === 'road' && newMode !== 'road') {
+    finishActiveRoadChain();
+  }
+  mode = newMode;
+  activeSplitPts = [];
+  if (newMode !== 'road') {
+    activeRoadId = null;
+    activeRoadPts = [];
+  }
+  snapIndicator = null;
+  syncModeButtons();
+  updateCursor();
+  updateStatus();
+  updateUndoRedoButtons();
+  renderRoadUI();
+  renderLayerManager();
+  draw();
+}
+
+function handleRightClickAction() {
+  const b = getActiveBoundary();
+
+  if (mode === 'poly' && b && !b.closed && !b.locked) {
+    snapshotPoly(b);
+    if (b.polygon.length >= 3) {
+      b.closed = true;
+    } else {
+      b.polygon = [];
+      b.closed = false;
+    }
+    recordGlobalHistory();
+    updateStatus();
+    refreshAllUI();
+    return true;
+  }
+
+  if (mode === 'road' && (activeRoadPts.length > 0 || activeRoadId)) {
+    if (activeRoadPts.length >= 2) finishActiveRoadChain();
+    else {
+      if (activeRoadId) roads = roads.filter(r => r.id !== activeRoadId);
+      activeRoadId = null;
+      activeRoadPts = [];
+      snapIndicator = null;
+    }
+    updateStatus();
+    refreshAllUI();
+    return true;
+  }
+
+  if (mode === 'split' && activeSplitPts.length > 0) {
+    activeSplitPts = [];
+    snapIndicator = null;
+    updateStatus();
+    refreshAllUI();
+    return true;
+  }
+
+  return false;
+}
+
+function cancelCurrentConstruction() {
+  const b = getActiveBoundary();
+  let cancelled = false;
+
+  if (mode === 'road' && (activeRoadPts.length > 0 || activeRoadId)) {
+    if (activeRoadPts.length >= 2) finishActiveRoadChain();
+    else {
+      if (activeRoadId) roads = roads.filter(r => r.id !== activeRoadId);
+      activeRoadId = null;
+      activeRoadPts = [];
+      snapIndicator = null;
+    }
+    cancelled = true;
+  }
+
+  if (mode === 'split' && activeSplitPts.length > 0) {
+    activeSplitPts = [];
+    snapIndicator = null;
+    cancelled = true;
+  }
+
+  if (mode === 'poly' && b && !b.closed && b.polygon.length > 0 && !b.locked) {
+    snapshotPoly(b);
+    b.polygon = [];
+    b.closed = false;
+    recordGlobalHistory();
+    cancelled = true;
+  }
+
+  if (cancelled) {
+    updateStatus();
+    refreshAllUI();
+  }
+  return cancelled;
+}
+
+function updateCursor() {
+  canvas.style.cursor = (isPanning || spaceDown || mode === 'pan') ? 'grab' : 'crosshair';
+}
+
+function updateStatus() {
+  const sb = document.getElementById('statusBar');
+  const b = getActiveBoundary();
+  const bLabel = b ? `<b>${escapeHtml(b.name)}</b>` : '';
+  if (mode === 'pan') {
+    sb.innerHTML = `<b>Pan View:</b> Drag canvas to pan; scroll or pinch to zoom.`;
+  } else if (mode === 'scale') {
+    sb.innerHTML = scalePts.length < 2
+      ? `<b>Calibrate Scale:</b> Select ${2 - scalePts.length} reference point(s).`
+      : `<b>Scale Active:</b> Drag reference endpoints or adjust distance.`;
+  } else if (mode === 'poly') {
+    sb.innerHTML = b && b.closed
+      ? `${bLabel} closed. Road area inside the parcel is automatically deducted.`
+      : `${bLabel}: Click corners to trace. Right-click closes (3+ pts) or cancels.`;
+  } else if (mode === 'split') {
+    sb.innerHTML = activeSplitPts.length === 0
+      ? `${bLabel} (${b ? b.splitLines.length : 0} splits): Click start point. Right-click or Esc cancels.`
+      : `${bLabel}: Click end point (snaps to boundary or existing split). Right-click or Esc cancels.`;
+  } else if (mode === 'road') {
+    sb.innerHTML = activeRoadPts.length === 0
+      ? `<b>Draw Road</b> (${roads.length} road${roads.length === 1 ? '' : 's'}): Click nodes to draw a road, or drag existing road nodes/edges.`
+      : `<b>Draw Road</b> (${activeRoadPts.length} node${activeRoadPts.length === 1 ? '' : 's'}): Click next node, double-click, Finish, or Esc.`;
+  }
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function recalcScale() {
+  const distVal = parseFloat(document.getElementById('refDist').value);
+  const rUnit = document.getElementById('refUnit').value;
+  const readout = document.getElementById('scaleReadout');
+
+  if (scalePts.length === 2 && distVal > 0 && Number.isFinite(distVal)) {
+    const pxDist = Math.hypot(scalePts[1].x - scalePts[0].x, scalePts[1].y - scalePts[0].y);
+    if (pxDist > 0.0001) {
+      const meters = rUnit === 'ft' ? distVal * FT_TO_M : distVal;
+      const computed = meters / pxDist;
+      if (Number.isFinite(computed) && computed > 0) {
+        metersPerPixel = computed;
+        readout.innerHTML = `Calibrated (${distVal} ${rUnit}): <b>1 px = ${metersPerPixel.toFixed(3)} m</b> (${(metersPerPixel / FT_TO_M).toFixed(3)} ft)`;
+        readout.style.color = getCssVar('--green');
+        recordGlobalHistory();
+        refreshAllUI();
+        return;
+      }
+    }
+  }
+  metersPerPixel = lengthUnit === 'ft' ? FT_TO_M : 1.0;
+  readout.textContent = `Scale: 1 px = 1 ${lengthUnit} (ref in ${rUnit})`;
+  readout.style.color = '';
+  recordGlobalHistory();
+  refreshAllUI();
+}
+
+document.getElementById('refDist').addEventListener('input', recalcScale);
+document.getElementById('refUnit').addEventListener('change', recalcScale);
+
+document.getElementById('chkEdgeLabels').addEventListener('change', e => { showEdgeLabels = e.target.checked; draw(); });
+document.getElementById('chkShowRefLine').addEventListener('change', e => { showRefLine = e.target.checked; draw(); });
+document.getElementById('chkAreaLabels').addEventListener('change', e => { showAreaLabels = e.target.checked; draw(); });
+
+function snapRoadNodeWorldPoint(wPt, screenRadiusPx = 22, ignoreLastActive = false) {
+  const sp = worldToScreen(wPt.x, wPt.y);
+  let best = null;
+  let bestDistPx = screenRadiusPx;
+
+  for (const r of roads) {
+    if (r.id === activeRoadId) continue;
+    for (const node of (r.nodes || [])) {
+      const sNode = worldToScreen(node.x, node.y);
+      const dPx = Math.hypot(sp.x - sNode.x, sp.y - sNode.y);
+      if (dPx <= bestDistPx) {
+        bestDistPx = dPx;
+        best = { point: { x: fin(node.x), y: fin(node.y) }, snapped: true, label: `Snap: ${r.name} Node` };
+      }
+    }
+  }
+
+  if (!ignoreLastActive && activeRoadPts.length > 0) {
+    const startPt = activeRoadPts[0];
+    const sStart = worldToScreen(startPt.x, startPt.y);
+    const dStart = Math.hypot(sp.x - sStart.x, sp.y - sStart.y);
+    if (dStart <= bestDistPx) {
+      bestDistPx = dStart;
+      best = { point: { x: fin(startPt.x), y: fin(startPt.y) }, snapped: true, label: 'Snap: Start Node' };
+    }
+  }
+
+  return best || { point: { x: fin(wPt.x), y: fin(wPt.y) }, snapped: false };
+}
+
+function getNodesLengthMeters(nodes) {
+  let pxLen = 0;
+  for (let i = 0; i < nodes.length - 1; i++) {
+    pxLen += Math.hypot(fin(nodes[i + 1].x) - fin(nodes[i].x), fin(nodes[i + 1].y) - fin(nodes[i].y));
+  }
+  return fin(pxLen * safeMetersPerPixel(), 0);
+}
+
+function getRoadMetrics(road) {
+  const nodes = road.nodes || [];
+  const lenM = getNodesLengthMeters(nodes);
+  const lenFt = lenM / FT_TO_M;
+  const wVal = typeof road.widthVal === 'number' && road.widthVal > 0 ? road.widthVal : defaultRoadWidthValue;
+  const wUnit = road.widthUnit || lengthUnit;
+  const widthM = wUnit === 'ft' ? wVal * FT_TO_M : wVal;
+  const widthFt = widthM / FT_TO_M;
+  const sqM = lenM * widthM;
+  const sqFt = sqM * SQM_TO_SQFT;
+  return { nodeCount: nodes.length, lenM, lenFt, widthM, widthFt, sqM, sqFt };
+}
+
+function snapSplitWorldPoint(wPt, boundary, screenRadiusPx = 18, excludeLineIdx = -1) {
+  if (!boundary) return { point: wPt, snapped: false };
+  const sp = worldToScreen(wPt.x, wPt.y);
+  let best = null;
+  let bestDistPx = screenRadiusPx;
+
+  for (let lIdx = 0; lIdx < boundary.splitLines.length; lIdx++) {
+    if (lIdx === excludeLineIdx) continue;
+    const line = boundary.splitLines[lIdx];
+    if (line.length !== 2) continue;
+    const { point } = closestPointOnSegmentWorld(wPt, line[0], line[1]);
+    const sCand = worldToScreen(point.x, point.y);
+    const dPx = Math.hypot(sp.x - sCand.x, sp.y - sCand.y);
+    if (dPx <= bestDistPx) {
+      bestDistPx = dPx;
+      best = { point, snapped: true, label: 'Snap: Split Line' };
+    }
+  }
+
+  if (boundary.polygon.length >= 2) {
+    const edgeCount = boundary.closed ? boundary.polygon.length : boundary.polygon.length - 1;
+    for (let i = 0; i < edgeCount; i++) {
+      const { point } = closestPointOnSegmentWorld(wPt, boundary.polygon[i], boundary.polygon[(i + 1) % boundary.polygon.length]);
+      const sCand = worldToScreen(point.x, point.y);
+      const dPx = Math.hypot(sp.x - sCand.x, sp.y - sCand.y);
+      if (dPx <= bestDistPx) {
+        bestDistPx = dPx;
+        best = { point, snapped: true, label: 'Snap: Boundary' };
+      }
+    }
+  }
+
+  if (best) return best;
+
+  if (boundary.closed && pointInPolygonStrict(wPt, boundary.polygon) && boundary.splitLines.length > 0) {
+    let nearestSplit = null;
+    let minWorldDist = Infinity;
+    for (let lIdx = 0; lIdx < boundary.splitLines.length; lIdx++) {
+      if (lIdx === excludeLineIdx) continue;
+      const line = boundary.splitLines[lIdx];
+      if (line.length !== 2) continue;
+      const res = closestPointOnSegmentWorld(wPt, line[0], line[1]);
+      if (res.distWorld < minWorldDist) {
+        minWorldDist = res.distWorld;
+        nearestSplit = res.point;
+      }
+    }
+    if (nearestSplit) return { point: nearestSplit, snapped: true, label: 'Snap: Split Line' };
+  }
+
+  return { point: wPt, snapped: false };
+}
+
+function getCutSegmentBounds(A, B, outerPoly, otherSplits) {
+  const dx = B.x - A.x, dy = B.y - A.y;
+  if (Math.hypot(dx, dy) < 1e-4) return null;
+  const aInside = pointInPolygonStrict(A, outerPoly) && !isNearPolygonBoundary(A, outerPoly, 2.0);
+  const bInside = pointInPolygonStrict(B, outerPoly) && !isNearPolygonBoundary(B, outerPoly, 2.0);
+  if (aInside && bInside && !isNearAnySplitLine(A, otherSplits, 3.0) && !isNearAnySplitLine(B, otherSplits, 3.0)) {
+    return null;
+  }
+  return {
+    startPt: aInside ? { x: A.x, y: A.y } : { x: A.x - dx * 200, y: A.y - dy * 200 },
+    endPt: bInside ? { x: B.x, y: B.y } : { x: B.x + dx * 200, y: B.y + dy * 200 }
+  };
+}
+
+function splitSinglePolygonBySegment(poly, A, B, otherSplits = [], outerPoly = null) {
+  if (!poly || poly.length < 3) return [poly];
+  const bounds = getCutSegmentBounds(A, B, outerPoly || poly, otherSplits);
+  if (!bounds) return [poly];
+
+  const { startPt, endPt } = bounds;
+  const cdx = endPt.x - startPt.x, cdy = endPt.y - startPt.y;
+  if (Math.hypot(cdx, cdy) < 1e-4) return [poly];
+
+  const EPS = 1e-7;
+  const verts = [];
+  const interIndices = [];
+
+  for (let i = 0; i < poly.length; i++) {
+    const c1 = poly[i], c2 = poly[(i + 1) % poly.length];
+    verts.push({ x: c1.x, y: c1.y, isInter: false });
+    const ex = c2.x - c1.x, ey = c2.y - c1.y;
+    const denom = ex * cdy - ey * cdx;
+    if (Math.abs(denom) > 1e-12) {
+      const qpx = startPt.x - c1.x, qpy = startPt.y - c1.y;
+      const uEdge = (qpx * cdy - qpy * cdx) / denom;
+      const tSeg = (qpx * ey - qpy * ex) / denom;
+      if (uEdge > EPS && uEdge < 1 - EPS && tSeg >= -1e-4 && tSeg <= 1 + 1e-4) {
+        interIndices.push(verts.length);
+        verts.push({ x: c1.x + uEdge * ex, y: c1.y + uEdge * ey, isInter: true, tSeg });
+      }
+    }
+  }
+
+  if (interIndices.length < 2) return [poly];
+  interIndices.sort((i1, i2) => verts[i1].tSeg - verts[i2].tSeg);
+  const uIdx = interIndices[0], vIdx = interIndices[interIndices.length - 1];
+  if (uIdx === vIdx) return [poly];
+
+  const midPt = { x: (verts[uIdx].x + verts[vIdx].x) / 2, y: (verts[uIdx].y + verts[vIdx].y) / 2 };
+  if (!pointInPolygonStrict(midPt, poly)) return [poly];
+
+  const chordPartner = new Map([[uIdx, vIdx], [vIdx, uIdx]]);
+  if (signedArea2(verts) < 0) {
+    verts.reverse();
+    chordPartner.clear();
+    const inters = verts.map((v, idx) => (v.isInter ? idx : -1)).filter(idx => idx >= 0);
+    if (inters.length >= 2) {
+      chordPartner.set(inters[0], inters[inters.length - 1]);
+      chordPartner.set(inters[inters.length - 1], inters[0]);
+    }
+  }
+
+  const n = verts.length;
+  const usedEdge = new Set();
+  const faces = [];
+  for (let start = 0; start < n; start++) {
+    if (usedEdge.has(`B:${start}`)) continue;
+    const face = [];
+    let curr = start, viaChord = false, safety = 0;
+    while (safety++ < n * 4) {
+      face.push({ x: verts[curr].x, y: verts[curr].y });
+      if (!viaChord && chordPartner.has(curr)) {
+        const next = chordPartner.get(curr);
+        const cKey = `C:${curr}->${next}`;
+        if (!usedEdge.has(cKey)) {
+          usedEdge.add(cKey);
+          curr = next;
+          viaChord = true;
+          continue;
+        }
+      }
+      const bKey = `B:${curr}`;
+      if (usedEdge.has(bKey)) break;
+      usedEdge.add(bKey);
+      curr = (curr + 1) % n;
+      viaChord = false;
+      if (curr === start) break;
+    }
+    if (face.length >= 3 && polygonPixelArea(face) > 1) faces.push(face);
+  }
+  return faces.length >= 2 ? faces : [poly];
+}
+
+function buildGroupColorMap(parcels) {
+  const map = new Map();
+  let nextIdx = 0;
+  for (const p of parcels) {
+    if (!map.has(p.groupKey)) {
+      map.set(p.groupKey, GROUP_COLORS[nextIdx % GROUP_COLORS.length]);
+      nextIdx++;
+    }
+  }
+  return map;
+}
+
+function getBoundaryParcels(boundary) {
+  if (!boundary || !boundary.closed || boundary.polygon.length < 3) return [];
+
+  let splitPolys = [boundary.polygon];
+  for (let idx = 0; idx < boundary.splitLines.length; idx++) {
+    const line = boundary.splitLines[idx];
+    if (line.length === 2) {
+      const otherSplits = boundary.splitLines.filter((_, k) => k !== idx);
+      const next = [];
+      for (const p of splitPolys) {
+        next.push(...splitSinglePolygonBySegment(p, line[0], line[1], otherSplits, boundary.polygon));
+      }
+      splitPolys = next;
+    }
+  }
+
+  splitPolys.sort((a, b) => {
+    const ca = polygonCentroid(a), cb = polygonCentroid(b);
+    return Math.abs(ca.y - cb.y) > 25 ? ca.y - cb.y : ca.x - cb.x;
+  });
+
+  const roadStrips = showRoads
+    ? roads.flatMap(r => getRoadStrips(r))
+    : [];
+
+  const mpp = safeMetersPerPixel();
+
+  const mapped = splitPolys.map((pts, idx) => {
+    const slotKey = String(idx);
+    const defaultLabel = `${boundary.name}, ${idx + 1}`;
+    const raw = (boundary.parcelNames && boundary.parcelNames[slotKey]) || defaultLabel;
+    const parts = raw.split(',');
+    const ownerName = (parts[0] || '').trim() || 'unassigned';
+    const groupKey = ownerName.toLowerCase();
+    const identifier = parts.slice(1).join(',').trim() || String(idx + 1);
+    const formattedName = `${ownerName}, ${identifier}`;
+    const tableDisplay = `${ownerName} ${identifier}`;
+
+    const grossPxArea = polygonPixelArea(pts);
+    const grossSqM = fin(grossPxArea * mpp * mpp, 0);
+    const grossSqFt = fin(grossSqM * SQM_TO_SQFT, 0);
+
+    const roadInsidePxArea = computeRoadAreaInsidePolygonPx(pts, roadStrips, grossPxArea);
+    const pxArea = Math.max(0, grossPxArea - roadInsidePxArea);
+    const sqM = fin(pxArea * mpp * mpp, 0);
+    const sqFt = fin(sqM * SQM_TO_SQFT, 0);
+
+    return {
+      index: idx,
+      slotKey,
+      pts,
+      rawInput: raw,
+      ownerName,
+      groupKey,
+      identifier,
+      formattedName,
+      tableDisplay,
+      grossPxArea,
+      grossSqM,
+      grossSqFt,
+      pxArea,
+      sqM,
+      sqFt
+    };
+  });
+
+  const colorMap = buildGroupColorMap(mapped);
+  const hiddenGroups = boundary.hiddenGroups || {};
+
+  return mapped.map(item => ({
+    ...item,
+    color: colorMap.get(item.groupKey) || GROUP_COLORS[0],
+    groupVisible: !hiddenGroups[item.groupKey]
+  }));
+}
+
+function formatRAPD(sqMeters) {
+  const safeSqM = Math.max(0, fin(sqMeters, 0));
+  const totalDam = safeSqM / 1.98725409;
+  const ropani = Math.floor(totalDam / 256);
+  const rem1 = totalDam - ropani * 256;
+  const aana = Math.floor(rem1 / 16);
+  const rem2 = rem1 - aana * 16;
+  const paisa = Math.floor(rem2 / 4);
+  const dam = Math.max(0, rem2 - paisa * 4);
+  return `${ropani}-${aana}-${paisa}-${dam.toFixed(1)}`;
+}
+
+function formatBKD(sqMeters) {
+  const safeSqM = Math.max(0, fin(sqMeters, 0));
+  const totalDhur = safeSqM / 16.931575;
+  const bigha = Math.floor(totalDhur / 400);
+  const rem1 = totalDhur - bigha * 400;
+  const katha = Math.floor(rem1 / 20);
+  const dhur = Math.max(0, rem1 - katha * 20);
+  return `${bigha}-${katha}-${dhur.toFixed(1)}`;
+}
+
+function formatTradArea(sqMeters) {
+  return tradUnit === 'BKD' ? formatBKD(sqMeters) : formatRAPD(sqMeters);
+}
+
+function formatLength(pxDist) {
+  const meters = fin(pxDist, 0) * safeMetersPerPixel();
+  return lengthUnit === 'm' ? `${meters.toFixed(2)} m` : `${(meters / FT_TO_M).toFixed(1)} ft`;
+}
+
+// ---------------------------------------------------------------------------
+// UI Rendering
+// ---------------------------------------------------------------------------
+
+function renderRoadUI() {
+  const listEl = document.getElementById('roadList');
+  const countBadge = document.getElementById('roadCountBadge');
+  countBadge.textContent = `${roads.length} road${roads.length === 1 ? '' : 's'}`;
+
+  if (!roads.length && activeRoadPts.length === 0) {
+    listEl.innerHTML = '<div style="font-size:12px; color:var(--label-secondary);">Drag road nodes or edges anytime to adjust road position.</div>';
+    renderRoadAreaCardsOnly();
+    return;
+  }
+
+  let sidebarHtml = '';
+  if (activeRoadPts.length > 0) {
+    const liveLenM = getNodesLengthMeters(activeRoadPts);
+    const liveLenDisp = lengthUnit === 'm' ? `${liveLenM.toFixed(2)} m` : `${(liveLenM / FT_TO_M).toFixed(1)} ft`;
+    sidebarHtml += `
+      <div class="boundary-row active-boundary">
+        <span class="color-dot" style="background:${ROAD_COLOR_DARK}"></span>
+        <span class="layer-label"><b>Active Road</b> (${activeRoadPts.length} nodes)</span>
+        <span class="num" style="font-size:11px; font-weight:600; color:var(--label);">${liveLenDisp}</span>
+      </div>
+    `;
+  }
+
+  sidebarHtml += roads.map(r => {
+    const m = getRoadMetrics(r);
+    const lenDisp = lengthUnit === 'm' ? `${m.lenM.toFixed(2)} m` : `${m.lenFt.toFixed(1)} ft`;
+    const wDisp = getRoadWidthInCurrentUnit(r);
+    return `
+      <div class="boundary-row">
+        <span class="color-dot" style="background:${ROAD_COLOR_DARK}"></span>
+        <input type="text" class="boundary-name-input" data-rename-road="${r.id}" value="${escapeHtml(r.name)}" title="Rename road" />
+        <span class="num" style="font-size:11px; color:var(--label-secondary); white-space:nowrap;">${lenDisp}</span>
+        <div class="road-width-inline" title="Road width">
+          <input type="number" class="num" data-road-width="${r.id}" value="${wDisp}" min="0.01" step="0.5" />
+          <span class="road-width-unit">${lengthUnit}</span>
+        </div>
+        <button class="sm danger" data-delete-road="${r.id}" title="Delete road">×</button>
+      </div>
+    `;
+  }).join('');
+
+  listEl.innerHTML = sidebarHtml;
+
+  listEl.querySelectorAll('[data-rename-road]').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const r = roads.find(item => item.id === inp.dataset.renameRoad);
+      if (r) {
+        r.name = inp.value || 'Road';
+        renderRoadAreaCardsOnly();
+        draw();
+      }
+    });
+    inp.addEventListener('change', () => recordGlobalHistory());
+  });
+
+  listEl.querySelectorAll('[data-road-width]').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const r = roads.find(item => item.id === inp.dataset.roadWidth);
+      const val = parseFloat(inp.value);
+      if (r && !Number.isNaN(val) && val > 0) {
+        r.widthVal = val;
+        r.widthUnit = lengthUnit;
+        renderRoadAreaCardsOnly();
+        renderTables();
+        draw();
+      }
+    });
+    inp.addEventListener('change', () => recordGlobalHistory());
+  });
+
+  listEl.querySelectorAll('[data-delete-road]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      roads = roads.filter(item => item.id !== btn.dataset.deleteRoad);
+      recordGlobalHistory();
+      refreshAllUI();
+    });
+  });
+
+  renderRoadAreaCardsOnly();
+}
+
+function renderRoadAreaCardsOnly() {
+  const areaListEl = document.getElementById('roadAreaList');
+  const totalBar = document.getElementById('roadAreaTotalBar');
+
+  let totalLenM = 0;
+  let totalSqM = 0;
+  let totalSqFt = 0;
+  const cards = [];
+
+  if (activeRoadPts.length >= 2) {
+    const widthM = lengthUnit === 'ft' ? defaultRoadWidthValue * FT_TO_M : defaultRoadWidthValue;
+    const lenM = getNodesLengthMeters(activeRoadPts);
+    const sqM = lenM * widthM;
+    const sqFt = sqM * SQM_TO_SQFT;
+    totalLenM += lenM;
+    totalSqM += sqM;
+    totalSqFt += sqFt;
+    const lenDisp = lengthUnit === 'm' ? `${lenM.toFixed(2)} m` : `${(lenM / FT_TO_M).toFixed(1)} ft`;
+    cards.push(`
+      <div class="road-area-item" style="border-color:rgba(17,24,39,0.35);">
+        <div class="road-area-top">
+          <span class="road-area-name">Drawing Road (${activeRoadPts.length} nodes)</span>
+          <span class="road-area-len num">L: ${lenDisp}</span>
+        </div>
+        <div class="road-area-units num">
+          <div class="road-unit-cell"><span>sq.m</span><strong>${fmtNum(sqM, 2)}</strong></div>
+          <div class="road-unit-cell"><span>sq.ft</span><strong>${fmtNum(sqFt, 1)}</strong></div>
+          <div class="road-unit-cell"><span>${tradUnit}</span><strong>${formatTradArea(sqM)}</strong></div>
+        </div>
+      </div>
+    `);
+  }
+
+  roads.forEach(r => {
+    const m = getRoadMetrics(r);
+    totalLenM += m.lenM;
+    totalSqM += m.sqM;
+    totalSqFt += m.sqFt;
+    const lenDisp = lengthUnit === 'm' ? `${m.lenM.toFixed(2)} m` : `${m.lenFt.toFixed(1)} ft`;
+    cards.push(`
+      <div class="road-area-item">
+        <div class="road-area-top">
+          <span class="road-area-name">${escapeHtml(r.name)}</span>
+          <span class="road-area-len num">L: ${lenDisp}</span>
+        </div>
+        <div class="road-area-units num">
+          <div class="road-unit-cell"><span>sq.m</span><strong>${fmtNum(m.sqM, 2)}</strong></div>
+          <div class="road-unit-cell"><span>sq.ft</span><strong>${fmtNum(m.sqFt, 1)}</strong></div>
+          <div class="road-unit-cell"><span>${tradUnit}</span><strong>${formatTradArea(m.sqM)}</strong></div>
+        </div>
+      </div>
+    `);
+  });
+
+  if (!cards.length) {
+    areaListEl.innerHTML = '<div style="font-size:11.5px; color:var(--label-secondary);">No roads drawn yet.</div>';
+    totalBar.style.display = 'none';
+    return;
+  }
+
+  areaListEl.innerHTML = cards.join('');
+  const totalLenDisp = lengthUnit === 'm' ? `${totalLenM.toFixed(2)} m` : `${(totalLenM / FT_TO_M).toFixed(1)} ft`;
+  totalBar.style.display = 'flex';
+  totalBar.innerHTML = `
+    <div style="display:flex; justify-content:space-between;">
+      <span>Total Road Length</span>
+      <span>${totalLenDisp}</span>
+    </div>
+    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--label-secondary);">
+      <span>${fmtNum(totalSqM, 2)} sq.m</span>
+      <span>${fmtNum(totalSqFt, 1)} sq.ft</span>
+      <span>${formatTradArea(totalSqM)}</span>
+    </div>
+  `;
+}
+
+function renderBoundaryList() {
+  const listEl = document.getElementById('boundaryList');
+  listEl.innerHTML = boundaries.map((b, idx) => {
+    const pal = UNSPLIT_PALETTES[idx % UNSPLIT_PALETTES.length];
+    const isActive = b.id === activeBoundaryId;
+    return `
+      <div class="boundary-row ${isActive ? 'active-boundary' : ''}" data-select-boundary="${b.id}">
+        <span class="color-dot" style="background:${pal.stroke}"></span>
+        <input type="text" class="boundary-name-input" data-rename-boundary="${b.id}" value="${escapeHtml(b.name)}" title="Rename parcel" />
+        ${boundaries.length > 1 ? `<button class="sm danger" data-delete-boundary="${b.id}" title="Delete parcel">×</button>` : ''}
+      </div>
+    `;
+  }).join('');
+
+  listEl.querySelectorAll('[data-select-boundary]').forEach(row => {
+    row.addEventListener('click', e => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;
+      activeBoundaryId = row.dataset.selectBoundary;
+      activeSplitPts = [];
+      updateStatus();
+      refreshAllUI();
+    });
+  });
+
+  listEl.querySelectorAll('[data-rename-boundary]').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const b = boundaries.find(item => item.id === inp.dataset.renameBoundary);
+      if (b) {
+        b.name = inp.value || 'Parcel';
+        renderParcelNameEditors();
+        renderLayerManager();
+        renderTables();
+        draw();
+      }
+    });
+    inp.addEventListener('change', () => recordGlobalHistory());
+  });
+
+  listEl.querySelectorAll('[data-delete-boundary]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (boundaries.length <= 1) return;
+      const delId = btn.dataset.deleteBoundary;
+      boundaries = boundaries.filter(item => item.id !== delId);
+      if (activeBoundaryId === delId) activeBoundaryId = boundaries[0].id;
+      activeSplitPts = [];
+      recordGlobalHistory();
+      updateStatus();
+      refreshAllUI();
+    });
+  });
+}
+
+function renderLayerManager() {
+  syncRefLockButton();
+  document.getElementById('btnToggleAllParcels').textContent = `Parcels: ${showAllParcels ? 'ON' : 'OFF'}`;
+  document.getElementById('btnToggleAllParcels').classList.toggle('active', showAllParcels);
+
+  document.getElementById('btnToggleAllSubparcels').textContent = `Sub-parcels: ${showAllSubparcels ? 'ON' : 'OFF'}`;
+  document.getElementById('btnToggleAllSubparcels').classList.toggle('active', showAllSubparcels);
+
+  const listEl = document.getElementById('layerManagerList');
+  const rows = [
+    `
+      <div class="layer-item">
+        <span class="color-dot" style="background:${ROAD_COLOR_DARK}"></span>
+        <span class="layer-label">Roads (${roads.length})</span>
+        <button class="icon-btn ${!showRoads ? 'hidden-layer' : ''}" data-vis-roads="1" title="Toggle Roads Visibility">${showRoads ? 'Shown' : 'Hidden'}</button>
+      </div>
+    `,
+    `
+      <div class="layer-item">
+        <span class="color-dot" style="background:#ff9f0a"></span>
+        <span class="layer-label">Reference Line</span>
+        <button class="icon-btn ${lockRefLine ? 'locked' : ''}" data-lock-ref="1" title="${lockRefLine ? 'Unlock Reference Line' : 'Lock Reference Line'}">${lockRefLine ? 'Locked' : 'Unlocked'}</button>
+      </div>
+    `
+  ];
+
+  boundaries.forEach((b, bIdx) => {
+    const pal = UNSPLIT_PALETTES[bIdx % UNSPLIT_PALETTES.length];
+    rows.push(`
+      <div class="layer-item">
+        <span class="color-dot" style="background:${pal.stroke}"></span>
+        <span class="layer-label"><b>${escapeHtml(b.name)}</b></span>
+        <button class="icon-btn ${b.visible === false ? 'hidden-layer' : ''}" data-vis-boundary="${b.id}" title="Toggle Parcel Visibility">${b.visible === false ? 'Hidden' : 'Shown'}</button>
+        <button class="icon-btn ${b.locked ? 'locked' : ''}" data-lock-boundary="${b.id}" title="Lock/Unlock Parcel">${b.locked ? 'Locked' : 'Lock'}</button>
+        <button class="icon-btn ${b.splitsLocked ? 'locked' : ''}" data-lock-splits="${b.id}" title="Lock/Unlock Split Lines">${b.splitsLocked ? 'Cuts Locked' : 'Cuts Open'}</button>
+      </div>
+    `);
+
+    const parcels = getBoundaryParcels(b);
+    if (parcels.length > 0) {
+      const seenGroups = new Map();
+      for (const p of parcels) {
+        if (!seenGroups.has(p.groupKey)) {
+          seenGroups.set(p.groupKey, { ownerName: p.ownerName, color: p.color.stroke, hidden: !p.groupVisible });
+        }
+      }
+      for (const [gKey, info] of seenGroups.entries()) {
+        rows.push(`
+          <div class="layer-item" style="padding-left:18px; background:var(--subrow-bg);">
+            <span class="color-dot" style="background:${info.color}"></span>
+            <span class="layer-label">${escapeHtml(b.name)} · <b>${escapeHtml(info.ownerName)}</b></span>
+            <button class="icon-btn ${info.hidden ? 'hidden-layer' : ''}" data-vis-group="${b.id}" data-group-key="${escapeHtml(gKey)}" title="Toggle Group Visibility">${info.hidden ? 'Hidden' : 'Shown'}</button>
+          </div>
+        `);
+      }
+    }
+  });
+
+  listEl.innerHTML = rows.join('');
+
+  listEl.querySelector('[data-vis-roads]')?.addEventListener('click', () => {
+    showRoads = !showRoads;
+    refreshAllUI();
+  });
+
+  listEl.querySelector('[data-lock-ref]')?.addEventListener('click', toggleRefLineLock);
+
+  listEl.querySelectorAll('[data-vis-boundary]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const b = boundaries.find(item => item.id === btn.dataset.visBoundary);
+      if (b) { b.visible = b.visible === false ? true : false; renderLayerManager(); draw(); }
+    });
+  });
+
+  listEl.querySelectorAll('[data-lock-boundary]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const b = boundaries.find(item => item.id === btn.dataset.lockBoundary);
+      if (b) { b.locked = !b.locked; renderLayerManager(); }
+    });
+  });
+
+  listEl.querySelectorAll('[data-lock-splits]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const b = boundaries.find(item => item.id === btn.dataset.lockSplits);
+      if (b) { b.splitsLocked = !b.splitsLocked; renderLayerManager(); }
+    });
+  });
+
+  listEl.querySelectorAll('[data-vis-group]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const b = boundaries.find(item => item.id === btn.dataset.visGroup);
+      const gKey = btn.dataset.groupKey;
+      if (b) {
+        b.hiddenGroups = b.hiddenGroups || {};
+        b.hiddenGroups[gKey] = !b.hiddenGroups[gKey];
+        renderLayerManager();
+        draw();
+      }
+    });
+  });
+}
+
+function renderParcelNameEditors() {
+  const container = document.getElementById('parcelNameEditors');
+  const b = getActiveBoundary();
+  const parcels = getBoundaryParcels(b);
+
+  if (!parcels.length) {
+    container.innerHTML = '<div style="font-size:12px; color:var(--label-secondary);">Close a parcel to label subdivisions (e.g. <b>subparcelA, 1</b>).</div>';
+    return;
+  }
+
+  container.innerHTML = parcels.map(p => `
+    <div class="parcel-editor-row">
+      <span class="parcel-swatch" style="background:${p.color.stroke}"></span>
+      <input
+        type="text"
+        class="parcel-name-input"
+        data-slot="${p.slotKey}"
+        value="${escapeHtml(p.rawInput)}"
+        placeholder="name, identifier (e.g. subparcelA, 1)"
+      />
+    </div>
+  `).join('');
+
+  container.querySelectorAll('.parcel-name-input').forEach(inp => {
+    inp.addEventListener('input', () => {
+      b.parcelNames[inp.dataset.slot] = inp.value;
+      renderLayerManager();
+      renderTables();
+      draw();
+    });
+    inp.addEventListener('change', () => recordGlobalHistory());
+  });
+}
+
+function renderTables() {
+  const container = document.getElementById('tablesContainer');
+  const badge = document.getElementById('tableSummaryBadge');
+  const tradHeaderLabel = tradUnit === 'BKD' ? 'Area B-K-D' : 'Area R-A-P-D';
+
+  let anyParcels = false;
+  let totalSubParcelCount = 0;
+
+  const blocksHtml = boundaries.map(b => {
+    const parcels = getBoundaryParcels(b);
+    if (!parcels.length) {
+      const openGrossPx = b.polygon && b.polygon.length >= 3 ? polygonPixelArea(b.polygon) : 0;
+      const openGrossSqM = fin(openGrossPx * safeMetersPerPixel() * safeMetersPerPixel(), 0);
+      const openGrossSqFt = fin(openGrossSqM * SQM_TO_SQFT, 0);
+      const origInfo = openGrossSqM > 0
+        ? `<span class="parcel-orig-pill num">Original (before road): ${fmtNum(openGrossSqM, 2)} sq.m · ${fmtNum(openGrossSqFt, 2)} sq.ft · ${formatTradArea(openGrossSqM)}</span>`
+        : '';
+      return `
+        <div class="boundary-table-block">
+          <div class="boundary-table-caption">
+            <span>${escapeHtml(b.name)}</span>
+            <div class="parcel-header-meta">
+              ${origInfo}
+              <span style="font-size:12px; color:var(--label-tertiary); font-weight:400;">Open</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    anyParcels = true;
+    totalSubParcelCount += parcels.length;
+
+    const groups = new Map();
+    let boundaryGrossSqM = 0;
+    let boundaryGrossSqFt = 0;
+    let boundarySqM = 0;
+    let boundarySqFt = 0;
+
+    for (const p of parcels) {
+      boundaryGrossSqM += p.grossSqM;
+      boundaryGrossSqFt += p.grossSqFt;
+      boundarySqM += p.sqM;
+      boundarySqFt += p.sqFt;
+      if (!groups.has(p.groupKey)) groups.set(p.groupKey, { ownerName: p.ownerName, items: [] });
+      groups.get(p.groupKey).items.push(p);
+    }
+
+    let rowsHtml = '';
+    for (const group of groups.values()) {
+      let subSqM = 0, subSqFt = 0;
+      for (const item of group.items) {
+        subSqM += item.sqM;
+        subSqFt += item.sqFt;
+        rowsHtml += `
+          <tr>
+            <td>${escapeHtml(item.tableDisplay)}</td>
+            <td>${fmtNum(item.sqM, 2)}</td>
+            <td>${fmtNum(item.sqFt, 2)}</td>
+            <td>${formatTradArea(item.sqM)}</td>
+          </tr>
+        `;
+      }
+      rowsHtml += `
+        <tr class="subtotal-row">
+          <td>${escapeHtml(group.ownerName)} total</td>
+          <td>${fmtNum(subSqM, 2)}</td>
+          <td>${fmtNum(subSqFt, 2)}</td>
+          <td>${formatTradArea(subSqM)}</td>
+        </tr>
+      `;
+    }
+
+    rowsHtml += `
+      <tr class="grandtotal-row">
+        <td>Grand Total (Net after road)</td>
+        <td>${fmtNum(boundarySqM, 2)}</td>
+        <td>${fmtNum(boundarySqFt, 2)}</td>
+        <td>${formatTradArea(boundarySqM)}</td>
+      </tr>
+    `;
+
+    return `
+      <div class="boundary-table-block">
+        <div class="boundary-table-caption">
+          <span>${escapeHtml(b.name)} · ${parcels.length} subdivision${parcels.length > 1 ? 's' : ''}</span>
+          <div class="parcel-header-meta num">
+            <span class="parcel-orig-pill">Original (before road): ${fmtNum(boundaryGrossSqM, 2)} sq.m · ${fmtNum(boundaryGrossSqFt, 2)} sq.ft · ${formatTradArea(boundaryGrossSqM)}</span>
+            <span>Net (after road): <b>${fmtNum(boundarySqM, 2)} sq.m</b> (${formatTradArea(boundarySqM)})</span>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="area-table">
+            <thead>
+              <tr>
+                <th>Parcel</th>
+                <th>Area sqm</th>
+                <th>Area sqft</th>
+                <th>${tradHeaderLabel}</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  if (!anyParcels) {
+    badge.textContent = '';
+    container.innerHTML = blocksHtml || '<div style="font-size:12.5px; color:var(--label-secondary);">Close a parcel to calculate subdivision areas and group subtotals.</div>';
+    return;
+  }
+
+  badge.textContent = `${boundaries.length} parcel${boundaries.length > 1 ? 's' : ''} · ${totalSubParcelCount} subdivisions (${tradUnit})`;
+  container.innerHTML = blocksHtml;
+}
+
+function refreshAllUI() {
+  renderBoundaryList();
+  renderRoadUI();
+  renderLayerManager();
+  renderParcelNameEditors();
+  renderTables();
+  updateUndoRedoButtons();
+  draw();
+}
+
+// ---------------------------------------------------------------------------
+// Pointer, Keyboard & Canvas Interactions
+// ---------------------------------------------------------------------------
+
+function hitPoint(sx, sy, worldPt, radius = 16) {
+  const sp = worldToScreen(worldPt.x, worldPt.y);
+  return Math.hypot(sx - sp.x, sy - sp.y) <= radius;
+}
+
+function distToSegment(sx, sy, wA, wB) {
+  const a = worldToScreen(wA.x, wA.y), b = worldToScreen(wB.x, wB.y);
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return Math.hypot(sx - a.x, sy - a.y);
+  const t = Math.max(0, Math.min(1, ((sx - a.x) * dx + (sy - a.y) * dy) / len2));
+  return Math.hypot(sx - (a.x + t * dx), sy - (a.y + t * dy));
+}
+
+function findRoadDragTarget(sx, sy, isTouch = false) {
+  if (!showRoads) return null;
+  const ptRadius = isTouch ? 24 : 18;
+  const segRadius = isTouch ? 20 : 14;
+  const startW = screenToWorld(sx, sy);
+
+  for (let rIdx = roads.length - 1; rIdx >= 0; rIdx--) {
+    const r = roads[rIdx];
+    const nodes = r.nodes || [];
+    for (let nIdx = nodes.length - 1; nIdx >= 0; nIdx--) {
+      if (hitPoint(sx, sy, nodes[nIdx], ptRadius)) {
+        return { type: 'roadNode', road: r, nodeIndex: nIdx };
+      }
+    }
+  }
+
+  for (let rIdx = roads.length - 1; rIdx >= 0; rIdx--) {
+    const r = roads[rIdx];
+    const nodes = r.nodes || [];
+    for (let i = 0; i < nodes.length - 1; i++) {
+      if (distToSegment(sx, sy, nodes[i], nodes[i + 1]) <= segRadius) {
+        return {
+          type: 'roadEdge',
+          road: r,
+          idxA: i,
+          idxB: i + 1,
+          startWorld: startW,
+          origA: { ...nodes[i] },
+          origB: { ...nodes[i + 1] }
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
+function findFreeDragTarget(sx, sy, isTouch = false) {
+  const ptRadius = isTouch ? 22 : 16;
+  const segRadius = isTouch ? 18 : 13;
+  const startW = screenToWorld(sx, sy);
+
+  const roadHit = findRoadDragTarget(sx, sy, isTouch);
+  if (roadHit) return roadHit;
+
+  const active = getActiveBoundary();
+  const orderedBoundaries = active ? [active, ...boundaries.filter(b => b.id !== active.id)] : boundaries;
+
+  for (const b of orderedBoundaries) {
+    if (!b || b.splitsLocked || b.visible === false || !showAllParcels || !showAllSubparcels) continue;
+    for (let lIdx = b.splitLines.length - 1; lIdx >= 0; lIdx--) {
+      const line = b.splitLines[lIdx];
+      if (hitPoint(sx, sy, line[0], ptRadius)) return { type: 'splitPt', boundary: b, lineIndex: lIdx, ptIndex: 0 };
+      if (hitPoint(sx, sy, line[1], ptRadius)) return { type: 'splitPt', boundary: b, lineIndex: lIdx, ptIndex: 1 };
+    }
+  }
+
+  if (showRefLine && !lockRefLine) {
+    for (let i = 0; i < scalePts.length; i++) {
+      if (hitPoint(sx, sy, scalePts[i], ptRadius)) return { type: 'scale', index: i };
+    }
+  }
+
+  for (const b of orderedBoundaries) {
+    if (!b || b.locked || b.visible === false || !showAllParcels) continue;
+    for (let i = 0; i < b.polygon.length; i++) {
+      if (hitPoint(sx, sy, b.polygon[i], ptRadius)) return { type: 'polyVert', boundary: b, index: i };
+    }
+  }
+
+  for (const b of orderedBoundaries) {
+    if (!b || b.splitsLocked || b.visible === false || !showAllParcels || !showAllSubparcels) continue;
+    for (let lIdx = b.splitLines.length - 1; lIdx >= 0; lIdx--) {
+      const line = b.splitLines[lIdx];
+      if (distToSegment(sx, sy, line[0], line[1]) <= segRadius) {
+        return { type: 'splitWhole', boundary: b, lineIndex: lIdx, startWorld: startW, origLine: [{ ...line[0] }, { ...line[1] }] };
+      }
+    }
+  }
+
+  for (const b of orderedBoundaries) {
+    if (!b || b.locked || b.visible === false || !showAllParcels || b.polygon.length < 2) continue;
+    const edgeCount = b.closed ? b.polygon.length : b.polygon.length - 1;
+    for (let i = 0; i < edgeCount; i++) {
+      const j = (i + 1) % b.polygon.length;
+      if (distToSegment(sx, sy, b.polygon[i], b.polygon[j]) <= segRadius) {
+        return { type: 'polyEdge', boundary: b, idxA: i, idxB: j, startWorld: startW, origA: { ...b.polygon[i] }, origB: { ...b.polygon[j] } };
+      }
+    }
+  }
+
+  return null;
+}
+
+function zoomAt(sx, sy, factor) {
+  const newScale = Math.max(0.05, Math.min(40, view.scale * factor));
+  view.offsetX = sx - (sx - view.offsetX) * (newScale / view.scale);
+  view.offsetY = sy - (sy - view.offsetY) * (newScale / view.scale);
+  view.scale = newScale;
+  draw();
+}
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  zoomAt(e.clientX - rect.left, e.clientY - rect.top, e.deltaY < 0 ? 1.15 : 1 / 1.15);
+}, { passive: false });
+
+canvas.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  handleRightClickAction();
+});
+
+function handlePointerDownAt(sx, sy, button, pointerType) {
+  const isTouch = pointerType === 'touch' || pointerType === 'pen';
+  const wPt = screenToWorld(sx, sy);
+  mouseWorld = wPt;
+  const b = getActiveBoundary();
+
+  if (button === 2) { handleRightClickAction(); return; }
+
+  if (button === 1 || spaceDown || mode === 'pan') {
+    isPanning = true;
+    panStart = { x: sx - view.offsetX, y: sy - view.offsetY };
+    canvas.style.cursor = 'grabbing';
+    return;
+  }
+  if (button !== 0) return;
+
+  const existingRoadHit = findRoadDragTarget(sx, sy, isTouch);
+  if (existingRoadHit) {
+    recordGlobalHistory();
+    dragTarget = existingRoadHit;
+    canvas.style.cursor = 'move';
+    draw();
+    return;
+  }
+
+  if (mode === 'road') {
+    const snapped = snapRoadNodeWorldPoint(wPt, isTouch ? 26 : 20, activeRoadPts.length > 0);
+    const chosen = snapped.point;
+    const prev = activeRoadPts[activeRoadPts.length - 1];
+    if (!prev || Math.hypot(chosen.x - prev.x, chosen.y - prev.y) > 0.5) {
+      activeRoadPts.push({ x: chosen.x, y: chosen.y });
+      mouseWorld = { x: chosen.x, y: chosen.y };
+      if (!activeRoadId) {
+        const created = createRoad(activeRoadPts, defaultRoadWidthValue);
+        activeRoadId = created.id;
+        roads.push(created);
+      } else {
+        const targetRoad = roads.find(r => r.id === activeRoadId);
+        if (targetRoad) targetRoad.nodes = activeRoadPts.map(pt => ({ ...pt }));
+      }
+      recordGlobalHistory();
+    }
+    updateStatus();
+    refreshAllUI();
+    return;
+  }
+
+  const freeTarget = findFreeDragTarget(sx, sy, isTouch);
+  if (freeTarget) {
+    if (freeTarget.boundary && freeTarget.boundary.id !== activeBoundaryId) {
+      activeBoundaryId = freeTarget.boundary.id;
+      activeSplitPts = [];
+      renderBoundaryList();
+      renderParcelNameEditors();
+      updateStatus();
+    }
+    recordGlobalHistory();
+    if (freeTarget.type === 'polyVert' || freeTarget.type === 'polyEdge') {
+      const h = getHistory(freeTarget.boundary.id);
+      h.polyUndo.push({ polygon: freeTarget.boundary.polygon.map(p => ({ ...p })), closed: freeTarget.boundary.closed });
+      h.polyRedo = [];
+    } else if (freeTarget.type === 'splitPt' || freeTarget.type === 'splitWhole') {
+      const h = getHistory(freeTarget.boundary.id);
+      h.splitUndo.push(freeTarget.boundary.splitLines.map(line => line.map(p => ({ ...p }))));
+      h.splitRedo = [];
+    }
+    dragTarget = freeTarget;
+    updateUndoRedoButtons();
+    draw();
+    return;
+  }
+
+  if (mode === 'scale') {
+    if (lockRefLine) return;
+    if (scalePts.length >= 2) scalePts = [];
+    scalePts.push(wPt);
+    recalcScale();
+    updateStatus();
+    draw();
+  } else if (mode === 'poly' && b) {
+    if (b.closed || b.locked) return;
+    if (b.polygon.length >= 3 && hitPoint(sx, sy, b.polygon[0], isTouch ? 20 : 13)) {
+      snapshotPoly(b);
+      b.closed = true;
+      recordGlobalHistory();
+      updateStatus();
+      refreshAllUI();
+      return;
+    }
+    snapshotPoly(b);
+    b.polygon.push(wPt);
+    recordGlobalHistory();
+    updateUndoRedoButtons();
+    draw();
+  } else if (mode === 'split' && b) {
+    if (b.splitsLocked) return;
+    const snapped = snapSplitWorldPoint(wPt, b, isTouch ? 20 : 16);
+    activeSplitPts.push(snapped.point);
+    mouseWorld = { ...snapped.point };
+    if (activeSplitPts.length === 2) {
+      snapshotSplits(b);
+      b.splitLines.push([activeSplitPts[0], activeSplitPts[1]]);
+      activeSplitPts = [];
+      snapIndicator = null;
+      recordGlobalHistory();
+      updateUndoRedoButtons();
+      refreshAllUI();
+    } else {
+      updateStatus();
+      updateUndoRedoButtons();
+      draw();
+    }
+  }
+}
+
+function handlePointerMoveAt(sx, sy, pointerType) {
+  const isTouch = pointerType === 'touch' || pointerType === 'pen';
+  mouseWorld = screenToWorld(sx, sy);
+  const b = getActiveBoundary();
+
+  if (mode === 'road' && !isPanning && !dragTarget) {
+    const snapped = snapRoadNodeWorldPoint(mouseWorld, isTouch ? 26 : 20, activeRoadPts.length > 0);
+    snapIndicator = snapped.snapped ? { x: snapped.point.x, y: snapped.point.y, label: snapped.label } : null;
+  } else if (mode === 'split' && b && !b.splitsLocked && !isPanning && !dragTarget) {
+    const snapped = snapSplitWorldPoint(mouseWorld, b, isTouch ? 20 : 16);
+    snapIndicator = snapped.snapped ? { x: snapped.point.x, y: snapped.point.y, label: snapped.label } : null;
+  } else if (!dragTarget) {
+    snapIndicator = null;
+  }
+
+  if (isPanning) {
+    view.offsetX = sx - panStart.x;
+    view.offsetY = sy - panStart.y;
+    draw();
+    return;
+  }
+
+  if (dragTarget) {
+    if (dragTarget.type === 'roadNode') {
+      const snapped = snapRoadNodeWorldPoint(mouseWorld, isTouch ? 24 : 18, true);
+      dragTarget.road.nodes[dragTarget.nodeIndex] = snapped.point;
+      snapIndicator = snapped.snapped ? { x: snapped.point.x, y: snapped.point.y, label: snapped.label } : null;
+      renderRoadUI();
+      renderTables();
+    } else if (dragTarget.type === 'roadEdge') {
+      const dx = mouseWorld.x - dragTarget.startWorld.x;
+      const dy = mouseWorld.y - dragTarget.startWorld.y;
+      dragTarget.road.nodes[dragTarget.idxA] = { x: dragTarget.origA.x + dx, y: dragTarget.origA.y + dy };
+      dragTarget.road.nodes[dragTarget.idxB] = { x: dragTarget.origB.x + dx, y: dragTarget.origB.y + dy };
+      renderRoadUI();
+      renderTables();
+    } else if (dragTarget.type === 'polyVert') {
+      dragTarget.boundary.polygon[dragTarget.index] = mouseWorld;
+      renderParcelNameEditors();
+      renderTables();
+    } else if (dragTarget.type === 'polyEdge') {
+      const dx = mouseWorld.x - dragTarget.startWorld.x;
+      const dy = mouseWorld.y - dragTarget.startWorld.y;
+      dragTarget.boundary.polygon[dragTarget.idxA] = { x: dragTarget.origA.x + dx, y: dragTarget.origA.y + dy };
+      dragTarget.boundary.polygon[dragTarget.idxB] = { x: dragTarget.origB.x + dx, y: dragTarget.origB.y + dy };
+      renderParcelNameEditors();
+      renderTables();
+    } else if (dragTarget.type === 'scale') {
+      scalePts[dragTarget.index] = mouseWorld;
+      recalcScale();
+      return;
+    } else if (dragTarget.type === 'splitPt') {
+      const snapped = snapSplitWorldPoint(mouseWorld, dragTarget.boundary, isTouch ? 20 : 15, dragTarget.lineIndex);
+      dragTarget.boundary.splitLines[dragTarget.lineIndex][dragTarget.ptIndex] = snapped.point;
+      renderParcelNameEditors();
+      renderTables();
+    } else if (dragTarget.type === 'splitWhole') {
+      const dx = mouseWorld.x - dragTarget.startWorld.x;
+      const dy = mouseWorld.y - dragTarget.startWorld.y;
+      dragTarget.boundary.splitLines[dragTarget.lineIndex][0] = { x: dragTarget.origLine[0].x + dx, y: dragTarget.origLine[0].y + dy };
+      dragTarget.boundary.splitLines[dragTarget.lineIndex][1] = { x: dragTarget.origLine[1].x + dx, y: dragTarget.origLine[1].y + dy };
+      renderParcelNameEditors();
+      renderTables();
+    }
+    draw();
+    return;
+  }
+
+  canvas.style.cursor = findFreeDragTarget(sx, sy, isTouch) ? 'move' : (updateCursor(), canvas.style.cursor);
+
+  if (
+    (mode === 'poly' && b && !b.closed && b.polygon.length > 0) ||
+    (mode === 'split' && activeSplitPts.length === 1) ||
+    (mode === 'road' && activeRoadPts.length >= 1) ||
+    (mode === 'scale' && scalePts.length === 1)
+  ) {
+    draw();
+  }
+}
+
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+  activePointers.set(e.pointerId, { x: sx, y: sy, pointerType: e.pointerType });
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+  if (activePointers.size === 2) {
+    dragTarget = null;
+    isPanning = false;
+    const pts = Array.from(activePointers.values());
+    pinchStartDist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+    pinchStartScale = view.scale;
+    pinchStartMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+    pinchStartOffset = { x: view.offsetX, y: view.offsetY };
+    return;
+  }
+  if (activePointers.size === 1) handlePointerDownAt(sx, sy, e.button, e.pointerType);
+});
+
+canvas.addEventListener('pointermove', e => {
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+  if (activePointers.has(e.pointerId)) activePointers.set(e.pointerId, { x: sx, y: sy, pointerType: e.pointerType });
+
+  if (activePointers.size === 2) {
+    const pts = Array.from(activePointers.values());
+    const dist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+    const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+    const nextScale = Math.max(0.05, Math.min(40, pinchStartScale * (dist / pinchStartDist)));
+    view.offsetX = mid.x - (pinchStartMid.x - pinchStartOffset.x) * (nextScale / pinchStartScale);
+    view.offsetY = mid.y - (pinchStartMid.y - pinchStartOffset.y) * (nextScale / pinchStartScale);
+    view.scale = nextScale;
+    draw();
+    return;
+  }
+  handlePointerMoveAt(sx, sy, e.pointerType);
+});
+
+function releasePointer(e) {
+  const hadDrag = Boolean(dragTarget);
+  activePointers.delete(e.pointerId);
+  try { if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+  if (activePointers.size === 0) {
+    isPanning = false;
+    dragTarget = null;
+    updateCursor();
+    if (hadDrag) recordGlobalHistory();
+  }
+}
+
+canvas.addEventListener('pointerup', releasePointer);
+canvas.addEventListener('pointercancel', releasePointer);
+
+canvas.addEventListener('dblclick', () => {
+  if (mode === 'road' && activeRoadPts.length >= 2) {
+    finishActiveRoadChain();
+    updateStatus();
+    refreshAllUI();
+    return;
+  }
+  const b = getActiveBoundary();
+  if (mode === 'poly' && b && !b.closed && b.polygon.length >= 3 && !b.locked) {
+    snapshotPoly(b);
+    b.closed = true;
+    recordGlobalHistory();
+    updateStatus();
+    refreshAllUI();
+  }
+});
+
+window.addEventListener('keydown', e => {
+  const isInput = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
+  if ((e.metaKey || e.ctrlKey) && !isInput) {
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      performGlobalUndo();
+      return;
+    }
+    if (k === 'y' || (k === 'z' && e.shiftKey)) {
+      e.preventDefault();
+      performGlobalRedo();
+      return;
+    }
+  }
+  if (e.key === 'Escape') { cancelCurrentConstruction(); return; }
+  if (e.code === 'Space' && !isInput) {
+    spaceDown = true;
+    updateCursor();
+  }
+});
+
+window.addEventListener('keyup', e => {
+  if (e.code === 'Space') { spaceDown = false; updateCursor(); }
+});
+
+document.getElementById('btnExpandTableTall').addEventListener('click', () => {
+  if (tablePanel.classList.contains('collapsed')) {
+    tablePanel.classList.remove('collapsed');
+    document.getElementById('btnCollapseTable').textContent = 'Collapse';
+  }
+  tablePanel.style.height = '';
+  const isTall = tablePanel.classList.toggle('expanded-tall');
+  document.getElementById('btnExpandTableTall').textContent = isTall ? 'Normal' : 'Tall';
+  document.getElementById('btnExpandTableTall').classList.toggle('active', isTall);
+  resizeCanvas();
+});
+
+document.getElementById('btnToggleDock').addEventListener('click', () => {
+  isFloating = !isFloating;
+  tablePanel.classList.toggle('floating', isFloating);
+  tablePanel.classList.toggle('docked', !isFloating);
+  tablePanel.style.height = '';
+  tablePanel.style.width = '';
+  document.getElementById('btnToggleDock').textContent = isFloating ? 'Dock' : 'Float';
+  if (!isFloating) {
+    tablePanel.style.left = '';
+    tablePanel.style.top = '';
+    tablePanel.style.right = '';
+    tablePanel.style.bottom = '';
+  }
+  resizeCanvas();
+});
+
+document.getElementById('btnCollapseTable').addEventListener('click', () => {
+  const collapsed = tablePanel.classList.toggle('collapsed');
+  document.getElementById('btnCollapseTable').textContent = collapsed ? 'Expand' : 'Collapse';
+  resizeCanvas();
+});
+
+tableHeader.addEventListener('mousedown', e => {
+  if (!isFloating || e.target.tagName === 'BUTTON') return;
+  isDraggingTable = true;
+  const rect = tablePanel.getBoundingClientRect();
+  tableDragOffset = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  tablePanel.style.right = 'auto';
+  tablePanel.style.bottom = 'auto';
+});
+
+window.addEventListener('mousemove', e => {
+  if (!isDraggingTable) return;
+  tablePanel.style.left = `${Math.max(10, Math.min(window.innerWidth - 160, e.clientX - tableDragOffset.x))}px`;
+  tablePanel.style.top = `${Math.max(10, Math.min(window.innerHeight - 60, e.clientY - tableDragOffset.y))}px`;
+});
+
+window.addEventListener('mouseup', () => { isDraggingTable = false; });
+
+document.querySelectorAll('[data-mode]').forEach(btn => {
+  btn.addEventListener('click', () => setMode(btn.dataset.mode));
+});
+
+document.getElementById('btnStartNewRoad').addEventListener('click', () => {
+  if (mode === 'road') finishActiveRoadChain();
+  setMode('road');
+});
+
+document.getElementById('btnFinishRoad').addEventListener('click', () => {
+  finishActiveRoadChain();
+  updateStatus();
+  refreshAllUI();
+});
+
+document.getElementById('btnAddBoundary').addEventListener('click', () => {
+  const nb = createBoundary();
+  boundaries.push(nb);
+  activeBoundaryId = nb.id;
+  activeSplitPts = [];
+  getHistory(nb.id);
+  recordGlobalHistory();
+  setMode('poly');
+  refreshAllUI();
+});
+
+document.getElementById('btnToggleAllParcels').addEventListener('click', () => {
+  showAllParcels = !showAllParcels;
+  renderLayerManager();
+  draw();
+});
+
+document.getElementById('btnToggleAllSubparcels').addEventListener('click', () => {
+  showAllSubparcels = !showAllSubparcels;
+  renderLayerManager();
+  draw();
+});
+
+document.getElementById('btnZoomIn').addEventListener('click', () => zoomAt(width / 2, height / 2, 1.3));
+document.getElementById('btnZoomOut').addEventListener('click', () => zoomAt(width / 2, height / 2, 1 / 1.3));
+document.getElementById('btnResetView').addEventListener('click', () => {
+  if (bgImage) {
+    view.scale = Math.min((width - 80) / bgImage.width, (height - 80) / bgImage.height, 2);
+    view.offsetX = (width - bgImage.width * view.scale) / 2;
+    view.offsetY = (height - bgImage.height * view.scale) / 2;
+  } else {
+    view = { scale: 1, offsetX: 80, offsetY: 80 };
+  }
+  draw();
+});
+
+document.getElementById('imgOpacity').addEventListener('input', e => { bgOpacity = parseFloat(e.target.value); draw(); });
+
+document.getElementById('imgUpload').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    bgImageDataUrl = ev.target.result;
+    const img = new Image();
+    img.onload = () => { bgImage = img; document.getElementById('btnResetView').click(); setMode('scale'); };
+    img.src = bgImageDataUrl;
+  };
+  reader.readAsDataURL(file);
+});
+
+document.getElementById('btnClosePoly').addEventListener('click', () => {
+  const b = getActiveBoundary();
+  if (b && b.polygon.length >= 3 && !b.locked) {
+    snapshotPoly(b);
+    b.closed = true;
+    recordGlobalHistory();
+    updateStatus();
+    refreshAllUI();
+  }
+});
+
+document.getElementById('btnUndoPoly').addEventListener('click', () => {
+  const b = getActiveBoundary();
+  if (!b || b.locked) return;
+  const h = getHistory(b.id);
+  if (!h.polyUndo.length) return;
+  h.polyRedo.push({ polygon: b.polygon.map(p => ({ ...p })), closed: b.closed });
+  const prev = h.polyUndo.pop();
+  b.polygon = prev.polygon;
+  b.closed = prev.closed;
+  recordGlobalHistory();
+  updateStatus();
+  refreshAllUI();
+});
+
+document.getElementById('btnRedoPoly').addEventListener('click', () => {
+  const b = getActiveBoundary();
+  if (!b || b.locked) return;
+  const h = getHistory(b.id);
+  if (!h.polyRedo.length) return;
+  h.polyUndo.push({ polygon: b.polygon.map(p => ({ ...p })), closed: b.closed });
+  const next = h.polyRedo.pop();
+  b.polygon = next.polygon;
+  b.closed = next.closed;
+  recordGlobalHistory();
+  updateStatus();
+  refreshAllUI();
+});
+
+document.getElementById('btnUndoSplit').addEventListener('click', () => {
+  const b = getActiveBoundary();
+  if (!b || b.splitsLocked) return;
+  if (activeSplitPts.length > 0) { activeSplitPts = []; updateStatus(); updateUndoRedoButtons(); draw(); return; }
+  const h = getHistory(b.id);
+  if (!h.splitUndo.length) return;
+  h.splitRedo.push(b.splitLines.map(line => line.map(p => ({ ...p }))));
+  b.splitLines = h.splitUndo.pop();
+  recordGlobalHistory();
+  updateStatus();
+  refreshAllUI();
+});
+
+document.getElementById('btnRedoSplit').addEventListener('click', () => {
+  const b = getActiveBoundary();
+  if (!b || b.splitsLocked) return;
+  const h = getHistory(b.id);
+  if (!h.splitRedo.length) return;
+  h.splitUndo.push(b.splitLines.map(line => line.map(p => ({ ...p }))));
+  b.splitLines = h.splitRedo.pop();
+  recordGlobalHistory();
+  updateStatus();
+  refreshAllUI();
+});
+
+document.getElementById('btnClearSplits').addEventListener('click', () => {
+  const b = getActiveBoundary();
+  if (!b || b.splitsLocked) return;
+  if (b.splitLines.length > 0) snapshotSplits(b);
+  b.splitLines = [];
+  activeSplitPts = [];
+  recordGlobalHistory();
+  updateStatus();
+  refreshAllUI();
+});
+
+document.getElementById('btnClearBoundary').addEventListener('click', () => {
+  const b = getActiveBoundary();
+  if (!b || b.locked) return;
+  if (b.polygon.length > 0 || b.closed) snapshotPoly(b);
+  if (b.splitLines.length > 0) snapshotSplits(b);
+  b.polygon = [];
+  b.closed = false;
+  b.splitLines = [];
+  b.parcelNames = {};
+  b.hiddenGroups = {};
+  activeSplitPts = [];
+  recordGlobalHistory();
+  updateStatus();
+  refreshAllUI();
+});
+
+// ---------------------------------------------------------------------------
+// Export & Import
+// ---------------------------------------------------------------------------
+
+function buildProjectPayload() {
+  return {
+    version: 31,
+    exportedAt: new Date().toISOString(),
+    themeMode, view, bgOpacity, showEdgeLabels, showRefLine, showAreaLabels,
+    showAllParcels, showAllSubparcels, showRoads, lockRefLine, lengthUnit, tradUnit,
+    refDist: parseFloat(document.getElementById('refDist').value) || 100,
+    refUnit: document.getElementById('refUnit').value,
+    scalePts, metersPerPixel, boundaryCounter, activeBoundaryId, boundaries,
+    roadCounter, roads, defaultRoadWidthValue, bgImageDataUrl
+  };
+}
+
+document.getElementById('btnExportProject').addEventListener('click', () => {
+  const jsonText = JSON.stringify(buildProjectPayload(), null, 2);
+  const boundaryToken = '----=_LandPlotDivider_' + Date.now();
+  let mht = [
+    `MIME-Version: 1.0`,
+    `Content-Type: multipart/related; boundary="${boundaryToken}"`,
+    ``,
+    `--${boundaryToken}`,
+    `Content-Type: application/json; charset="utf-8"`,
+    `Content-Location: project.json`,
+    ``,
+    jsonText,
+    ``
+  ];
+  if (bgImageDataUrl && bgImageDataUrl.startsWith('data:')) {
+    const match = bgImageDataUrl.match(/^data:([^;]+);base64,(.+)$/);
+    if (match) {
+      mht = mht.concat([
+        `--${boundaryToken}`,
+        `Content-Type: ${match[1]}`,
+        `Content-Transfer-Encoding: base64`,
+        `Content-Location: reference-image`,
+        ``,
+        match[2].replace(/.{1,76}/g, '$&\r\n').trim(),
+        ``
+      ]);
+    }
+  }
+  mht.push(`--${boundaryToken}--`);
+  const blob = new Blob([mht.join('\r\n')], { type: 'message/rfc822' });
+  const link = document.createElement('a');
+  link.download = `land-plot-project-${new Date().toISOString().slice(0, 10)}.mht`;
+  link.href = URL.createObjectURL(blob);
+  link.click();
+  URL.revokeObjectURL(link.href);
+});
+
+function applyProjectPayload(data) {
+  if (!data || !Array.isArray(data.boundaries) || data.boundaries.length === 0) {
+    alert('Invalid project file.');
+    return;
+  }
+  themeMode = data.themeMode === 'dark' ? 'dark' : 'light';
+  syncThemeToggle();
+  view = data.view || { scale: 1, offsetX: 80, offsetY: 80 };
+  bgOpacity = typeof data.bgOpacity === 'number' ? data.bgOpacity : 0.85;
+  showEdgeLabels = data.showEdgeLabels !== false;
+  showRefLine = data.showRefLine !== false;
+  showAreaLabels = data.showAreaLabels !== false;
+  showAllParcels = data.showAllParcels !== false;
+  showAllSubparcels = data.showAllSubparcels !== false;
+  showRoads = data.showRoads !== false;
+  lockRefLine = Boolean(data.lockRefLine);
+  lengthUnit = data.lengthUnit === 'ft' ? 'ft' : 'm';
+  tradUnit = data.tradUnit === 'BKD' ? 'BKD' : 'RAPD';
+  defaultRoadWidthValue = typeof data.defaultRoadWidthValue === 'number' ? data.defaultRoadWidthValue : 6;
+
+  document.getElementById('imgOpacity').value = bgOpacity;
+  document.getElementById('chkEdgeLabels').checked = showEdgeLabels;
+  document.getElementById('chkShowRefLine').checked = showRefLine;
+  document.getElementById('chkAreaLabels').checked = showAreaLabels;
+  document.getElementById('refDist').value = data.refDist || 100;
+  document.getElementById('refUnit').value = data.refUnit || 'm';
+  syncUnitToggles();
+  syncRefLockButton();
+
+  scalePts = Array.isArray(data.scalePts) ? data.scalePts : [];
+  metersPerPixel = (typeof data.metersPerPixel === 'number' && data.metersPerPixel > 0) ? data.metersPerPixel : 1.0;
+  boundaryCounter = data.boundaryCounter || (data.boundaries.length + 1);
+  boundaries = data.boundaries.map(b => ({
+    ...b,
+    visible: b.visible !== false,
+    locked: Boolean(b.locked),
+    splitsLocked: Boolean(b.splitsLocked),
+    hiddenGroups: b.hiddenGroups || {},
+    parcelNames: b.parcelNames || {},
+    splitLines: Array.isArray(b.splitLines) ? b.splitLines : []
+  }));
+  activeBoundaryId = boundaries.some(b => b.id === data.activeBoundaryId) ? data.activeBoundaryId : boundaries[0].id;
+  activeSplitPts = [];
+
+  roadCounter = data.roadCounter || ((Array.isArray(data.roads) ? data.roads.length : 0) + 1);
+  roads = Array.isArray(data.roads) ? data.roads.map(normalizeRoad) : [];
+  activeRoadId = null;
+  activeRoadPts = [];
+  historyStore.clear();
+  globalUndoStack = [captureGlobalSnapshot()];
+  globalRedoStack = [];
+
+  if (data.bgImageDataUrl) {
+    bgImageDataUrl = data.bgImageDataUrl;
+    const img = new Image();
+    img.onload = () => { bgImage = img; recalcScale(); updateStatus(); refreshAllUI(); };
+    img.src = bgImageDataUrl;
+  } else {
+    bgImage = null;
+    bgImageDataUrl = null;
+    recalcScale();
+    updateStatus();
+    refreshAllUI();
+  }
+}
+
+document.getElementById('projectUpload').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const text = ev.target.result;
+    try { applyProjectPayload(JSON.parse(text)); return; } catch (_) {}
+    const jsonMatch = text.match(/Content-Type:\s*application\/json[^\r\n]*\r?\n(?:[^\r\n]+\r?\n)*\r?\n([\s\S]*?)\r?\n--/i);
+    if (jsonMatch && jsonMatch[1]) {
+      try {
+        const payload = JSON.parse(jsonMatch[1].trim());
+        if (!payload.bgImageDataUrl) {
+          const imgPartMatch = text.match(/Content-Type:\s*(image\/[^\s;]+)[^\r\n]*\r?\nContent-Transfer-Encoding:\s*base64[^\r\n]*\r?\n(?:[^\r\n]+\r?\n)*\r?\n([\s\S]*?)\r?\n--/i);
+          if (imgPartMatch) payload.bgImageDataUrl = `data:${imgPartMatch[1]};base64,${imgPartMatch[2].replace(/\s+/g, '')}`;
+        }
+        applyProjectPayload(payload);
+        return;
+      } catch (_) {
+        alert('Could not parse .mht project data.');
+        return;
+      }
+    }
+    alert('Unsupported or corrupted project file.');
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+document.getElementById('btnExportPng').addEventListener('click', () => {
+  draw(true);
+  const link = document.createElement('a');
+  link.download = `land-plot-subdivision-${new Date().toISOString().slice(0, 10)}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+  draw(false);
+});
+
+document.getElementById('btnPrintPdf').addEventListener('click', () => window.print());
+
+// ---------------------------------------------------------------------------
+// Canvas Drawing
+// ---------------------------------------------------------------------------
+
+function drawBadge(text, sx, sy, bgColor, borderColor, textColor) {
+  ctx.font = '500 11px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+  const w = ctx.measureText(text).width + 10;
+  const h = 18;
+  ctx.fillStyle = bgColor;
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(sx - w / 2, sy - h / 2, w, h, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = textColor;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, sx, sy + 0.5);
+  ctx.textBaseline = 'alphabetic';
+}
+
+function drawRoadChain(nodes, widthVal, widthUnitVal, isPreview = false, previewTip = null, isExport = false) {
+  const pts = previewTip && nodes.length > 0 ? [...nodes, previewTip] : nodes;
+  if (!pts || pts.length < 1) return;
+
+  const wUnit = widthUnitVal || lengthUnit;
+  const widthM = wUnit === 'ft' ? widthVal * FT_TO_M : widthVal;
+  const pxWidth = widthM / safeMetersPerPixel();
+  const halfPx = pxWidth / 2;
+
+  if (pts.length >= 2) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p1 = pts[i], p2 = pts[i + 1];
+      const dx = p2.x - p1.x, dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 0.01) continue;
+      const nx = (-dy / len) * halfPx, ny = (dx / len) * halfPx;
+      const segPreview = isPreview && i === pts.length - 2;
+
+      ctx.beginPath();
+      ctx.moveTo(p1.x + nx, p1.y + ny);
+      ctx.lineTo(p2.x + nx, p2.y + ny);
+      ctx.lineTo(p2.x - nx, p2.y - ny);
+      ctx.lineTo(p1.x - nx, p1.y - ny);
+      ctx.closePath();
+      ctx.fillStyle = segPreview ? ROAD_COLOR_PREVIEW_FILL : ROAD_COLOR_FILL;
+      ctx.fill();
+      ctx.lineWidth = 1.1 / view.scale;
+      ctx.strokeStyle = ROAD_COLOR_STROKE;
+      ctx.stroke();
+    }
+
+    ctx.beginPath();
+    pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+    ctx.lineWidth = 2.2 / view.scale;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = ROAD_COLOR_DARK;
+    ctx.stroke();
+  }
+
+  if (!isExport) {
+    const nodeRing = themeMode === 'light' ? '#ffffff' : '#e5e7eb';
+    nodes.forEach((pt, idx) => {
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 5.2 / view.scale, 0, Math.PI * 2);
+      ctx.fillStyle = idx === 0 ? '#09090b' : ROAD_COLOR_DARK;
+      ctx.fill();
+      ctx.lineWidth = 1.6 / view.scale;
+      ctx.strokeStyle = nodeRing;
+      ctx.stroke();
+    });
+  }
+}
+
+function draw(isExport = false) {
+  if (!width || !height) return;
+  ctx.clearRect(0, 0, width, height);
+
+  const canvasBg = getCssVar('--canvas-bg');
+  const badgeBg = getCssVar('--badge-bg');
+  const snapBadgeBg = getCssVar('--snap-badge-bg');
+  const labelText = getCssVar('--label');
+  const labelBoxBg = getCssVar('--label-box-bg');
+  const labelTitleColor = getCssVar('--label-title-color');
+  const labelSubColor = getCssVar('--label-sub-color');
+  const labelTradColor = getCssVar('--label-trad-color');
+  const vertexStroke = themeMode === 'light' ? '#1c1c1e' : '#000000';
+  const splitPtStroke = themeMode === 'light' ? '#1c1c1e' : '#ffffff';
+
+  if (isExport) {
+    ctx.fillStyle = canvasBg;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  ctx.save();
+  ctx.translate(view.offsetX, view.offsetY);
+  ctx.scale(view.scale, view.scale);
+
+  if (bgImage) {
+    ctx.save();
+    ctx.globalAlpha = bgOpacity;
+    ctx.drawImage(bgImage, 0, 0);
+    ctx.restore();
+  }
+
+  const renderEntries = [];
+
+  boundaries.forEach((b, bIdx) => {
+    const pal = UNSPLIT_PALETTES[bIdx % UNSPLIT_PALETTES.length];
+    const isActive = b.id === activeBoundaryId;
+    const allParcels = getBoundaryParcels(b);
+    const boundaryVisible = showAllParcels && (b.visible !== false);
+    const visibleParcels = boundaryVisible && showAllSubparcels
+      ? allParcels.filter(p => p.groupVisible)
+      : [];
+
+    renderEntries.push({ boundary: b, bIdx, pal, isActive, boundaryVisible, allParcels, visibleParcels });
+
+    if (boundaryVisible) {
+      if (allParcels.length > 0 && showAllSubparcels) {
+        visibleParcels.forEach(p => {
+          ctx.beginPath();
+          p.pts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+          ctx.closePath();
+          ctx.fillStyle = p.color.fill;
+          ctx.fill();
+          ctx.lineWidth = (isActive ? 2.2 : 1.6) / view.scale;
+          ctx.strokeStyle = p.color.stroke;
+          ctx.stroke();
+        });
+      } else if (b.polygon.length > 0) {
+        ctx.beginPath();
+        b.polygon.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+        if (b.closed) ctx.closePath();
+        if (isActive && mode === 'poly' && !b.closed && !isExport) ctx.lineTo(mouseWorld.x, mouseWorld.y);
+        ctx.fillStyle = b.closed ? pal.fill : 'transparent';
+        if (b.closed) ctx.fill();
+        ctx.lineWidth = (isActive ? 2 : 1.5) / view.scale;
+        ctx.strokeStyle = pal.stroke;
+        ctx.stroke();
+      }
+
+      if (isActive && !isExport) {
+        b.polygon.forEach((pt, i) => {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 4.8 / view.scale, 0, Math.PI * 2);
+          ctx.fillStyle = b.locked ? '#8e8e93' : (i === 0 && !b.closed ? '#30d158' : '#ffffff');
+          ctx.fill();
+          ctx.lineWidth = 1.5 / view.scale;
+          ctx.strokeStyle = vertexStroke;
+          ctx.stroke();
+        });
+      }
+
+      if (showAllSubparcels) {
+        const linesToDraw = [...b.splitLines];
+        if (isActive && activeSplitPts.length === 1 && !isExport) {
+          const previewEnd = snapIndicator ? { x: snapIndicator.x, y: snapIndicator.y } : mouseWorld;
+          linesToDraw.push([activeSplitPts[0], previewEnd]);
+        }
+
+        linesToDraw.forEach((line, lIdx) => {
+          const p1 = line[0], p2 = line[1];
+          const isPreview = lIdx >= b.splitLines.length;
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.lineWidth = (isActive ? 2.4 : 1.7) / view.scale;
+          if (isPreview) ctx.setLineDash([6 / view.scale, 4 / view.scale]);
+          ctx.strokeStyle = '#ff453a';
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          if (isActive && !isExport) {
+            [p1, p2].forEach(pt => {
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, 6.2 / view.scale, 0, Math.PI * 2);
+              ctx.fillStyle = b.splitsLocked ? '#8e8e93' : '#ff453a';
+              ctx.fill();
+              ctx.lineWidth = 1.6 / view.scale;
+              ctx.strokeStyle = splitPtStroke;
+              ctx.stroke();
+            });
+          }
+        });
+      }
+    }
+  });
+
+  if (showRoads) {
+    roads.forEach(r => {
+      const isCurrentlyDrawing = mode === 'road' && r.id === activeRoadId && !isExport;
+      const previewTip = isCurrentlyDrawing
+        ? (snapIndicator ? { x: snapIndicator.x, y: snapIndicator.y } : mouseWorld)
+        : null;
+      drawRoadChain(r.nodes || [], r.widthVal, r.widthUnit, isCurrentlyDrawing, previewTip, isExport);
+    });
+  }
+
+  if (showRefLine && scalePts.length > 0) {
+    const p2 = scalePts.length === 2 ? scalePts[1] : mouseWorld;
+    ctx.beginPath();
+    ctx.moveTo(scalePts[0].x, scalePts[0].y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.lineWidth = 2.2 / view.scale;
+    ctx.setLineDash([6 / view.scale, 4 / view.scale]);
+    ctx.strokeStyle = '#ff9f0a';
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (!isExport) {
+      scalePts.forEach(pt => {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 5.2 / view.scale, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff9f0a';
+        ctx.fill();
+        ctx.strokeStyle = vertexStroke;
+        ctx.lineWidth = 1.5 / view.scale;
+        ctx.stroke();
+      });
+    }
+  }
+
+  if (snapIndicator && !isExport) {
+    ctx.beginPath();
+    ctx.arc(snapIndicator.x, snapIndicator.y, 7 / view.scale, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(48, 209, 88, 0.3)';
+    ctx.fill();
+    ctx.lineWidth = 2 / view.scale;
+    ctx.strokeStyle = '#30d158';
+    ctx.stroke();
+  }
+
+  ctx.restore();
+
+  if (snapIndicator && !isExport) {
+    const ss = worldToScreen(snapIndicator.x, snapIndicator.y);
+    drawBadge(snapIndicator.label, ss.x, ss.y - 16, snapBadgeBg, '#30d158', '#248a3d');
+  }
+
+  if (showEdgeLabels) {
+    const drawnEdges = new Set();
+    const edgeKey = (a, b) => {
+      const k1 = `${a.x.toFixed(1)},${a.y.toFixed(1)}`;
+      const k2 = `${b.x.toFixed(1)},${b.y.toFixed(1)}`;
+      return k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`;
+    };
+
+    renderEntries.forEach(({ boundary, pal, boundaryVisible, allParcels, visibleParcels }) => {
+      if (!boundaryVisible) return;
+      if (allParcels.length > 0 && showAllSubparcels) {
+        visibleParcels.forEach(p => {
+          for (let i = 0; i < p.pts.length; i++) {
+            const p1 = p.pts[i], p2 = p.pts[(i + 1) % p.pts.length];
+            const key = edgeKey(p1, p2);
+            if (drawnEdges.has(key)) continue;
+            drawnEdges.add(key);
+            const sp1 = worldToScreen(p1.x, p1.y), sp2 = worldToScreen(p2.x, p2.y);
+            if (Math.hypot(sp2.x - sp1.x, sp2.y - sp1.y) < 38) continue;
+            drawBadge(formatLength(Math.hypot(p2.x - p1.x, p2.y - p1.y)), (sp1.x + sp2.x) / 2, (sp1.y + sp2.y) / 2, badgeBg, p.color.stroke, labelText);
+          }
+        });
+      } else if (boundary.polygon.length >= 2) {
+        const count = boundary.closed ? boundary.polygon.length : boundary.polygon.length - 1;
+        for (let i = 0; i < count; i++) {
+          const p1 = boundary.polygon[i], p2 = boundary.polygon[(i + 1) % boundary.polygon.length];
+          const sp1 = worldToScreen(p1.x, p1.y), sp2 = worldToScreen(p2.x, p2.y);
+          if (Math.hypot(sp2.x - sp1.x, sp2.y - sp1.y) < 38) continue;
+          drawBadge(formatLength(Math.hypot(p2.x - p1.x, p2.y - p1.y)), (sp1.x + sp2.x) / 2, (sp1.y + sp2.y) / 2, badgeBg, pal.stroke, labelText);
+        }
+      }
+    });
+  }
+
+  if (showAreaLabels) {
+    renderEntries.forEach(({ boundaryVisible, allParcels, visibleParcels }) => {
+      if (!boundaryVisible || !showAllSubparcels || allParcels.length === 0) return;
+      visibleParcels.forEach(p => {
+        const c = polygonCentroid(p.pts);
+        const sc = worldToScreen(c.x, c.y);
+
+        const line1 = p.formattedName;
+        const line2 = lengthUnit === 'm' ? `${p.sqM.toFixed(1)} sq.m` : `${p.sqFt.toFixed(0)} sq.ft`;
+        const line3 = formatTradArea(p.sqM);
+
+        ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+        const w1 = ctx.measureText(line1).width;
+        ctx.font = '500 11px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+        const w2 = ctx.measureText(line2).width;
+        const w3 = ctx.measureText(line3).width;
+        const boxW = Math.max(w1, w2, w3) + 16;
+        const boxH = 50;
+
+        ctx.fillStyle = labelBoxBg;
+        ctx.strokeStyle = p.color.stroke;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.roundRect(sc.x - boxW / 2, sc.y - boxH / 2, boxW, boxH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = labelTitleColor;
+        ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+        ctx.fillText(line1, sc.x, sc.y - 11);
+
+        ctx.fillStyle = labelSubColor;
+        ctx.font = '500 11px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+        ctx.fillText(line2, sc.x, sc.y + 3);
+
+        ctx.fillStyle = labelTradColor;
+        ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+        ctx.fillText(line3, sc.x, sc.y + 17);
+      });
+    });
+  }
+}
+
+initBoundaries();
+syncThemeToggle();
+syncModeButtons();
+syncUnitToggles();
+syncRefLockButton();
+updateStatus();
+refreshAllUI();
+requestAnimationFrame(() => resizeCanvas());
+</script>
+</body>
+</html>
