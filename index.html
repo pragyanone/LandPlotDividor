@@ -942,23 +942,6 @@
     table.area-table tr.subtotal-row td { background: #f9fafb; color: #0369a1; }
     table.area-table tr.grandtotal-row td { background: #eff6ff; color: #111827; }
   }
-
-  @media (max-width: 760px) {
-    html, body { overflow: hidden; }
-    #sidebar { width: min(44vw, 300px); min-width: 230px; max-width: 300px; padding: 10px 8px; gap: 9px; }
-    #rightOverlayStack { width: min(230px, calc(100% - 24px)); top: 8px; right: 8px; max-height: 55%; overflow-y: auto; }
-    #tablePanel.floating { left: 8px !important; right: 8px !important; bottom: 8px !important; top: auto !important; width: auto !important; min-width: 0; max-width: none; height: min(48vh, 380px); }
-    #hud { max-width: calc(100% - 24px); white-space: normal; border-radius: 10px; }
-  }
-  @media (max-width: 520px) {
-    #sidebar { width: 100%; min-width: 0; max-width: none; height: 42vh; border-right: 0; border-bottom: 1px solid var(--hairline); }
-    body { flex-direction: column; }
-    #workspace { height: 58vh; flex: 0 0 58vh; }
-    #tablePanel.docked { height: 180px; max-height: 45vh; }
-    #tablePanel.floating { height: min(42vh, 300px); }
-    #rightOverlayStack { width: 190px; max-height: 48%; }
-  }
-
 </style>
 </head>
 <body class="light-theme">
@@ -1372,10 +1355,6 @@ function restoreGlobalSnapshot(snap) {
     activeBoundaryId = boundaries.some(b => b.id === snap.activeBoundaryId)
       ? snap.activeBoundaryId
       : boundaries[0].id;
-    // Local vertex/split stacks describe a separate timeline. Reset them after
-    // restoring a global snapshot so they cannot reapply stale geometry.
-    historyStore.clear();
-    boundaries.forEach(b => getHistory(b.id));
 
     roadCounter = snap.roadCounter || 1;
     roads = (snap.roads || []).map(r => normalizeRoad(r));
@@ -1437,7 +1416,7 @@ function performGlobalRedo() {
 }
 
 // ---------------------------------------------------------------------------
-// Geometry & Parcel-Anchored Road Corridor Area Deduction
+// Robust Geometry: Convex & Non-Convex Split Lines + Road Polygon Clipping
 // ---------------------------------------------------------------------------
 
 function signedArea2(pts) {
@@ -1452,56 +1431,48 @@ function signedArea2(pts) {
   return fin(sum, 0);
 }
 
+function sanitizePolygon(pts) {
+  if (!Array.isArray(pts) || pts.length < 3) return [];
+  const cleaned = [];
+  for (const p of pts) {
+    const x = fin(p && p.x, NaN);
+    const y = fin(p && p.y, NaN);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const prev = cleaned[cleaned.length - 1];
+    if (!prev || Math.hypot(x - prev.x, y - prev.y) > 1e-4) {
+      cleaned.push({ x, y });
+    }
+  }
+  if (cleaned.length >= 2 && Math.hypot(cleaned[0].x - cleaned[cleaned.length - 1].x, cleaned[0].y - cleaned[cleaned.length - 1].y) <= 1e-4) {
+    cleaned.pop();
+  }
+  return cleaned.length >= 3 ? cleaned : [];
+}
+
+function ensureCCW(pts) {
+  const clean = sanitizePolygon(pts);
+  if (clean.length < 3) return [];
+  if (signedArea2(clean) < 0) clean.reverse();
+  return clean;
+}
+
 function polygonPixelArea(pts) {
   if (!pts || pts.length < 3) return 0;
   return Math.max(0, Math.abs(signedArea2(pts)) / 2);
 }
 
-function orientation2D(a, b, c) {
-  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-}
-
-function segmentsIntersect(a, b, c, d, eps = 1e-9) {
-  const o1 = orientation2D(a, b, c), o2 = orientation2D(a, b, d);
-  const o3 = orientation2D(c, d, a), o4 = orientation2D(c, d, b);
-  const onSegment = (p, q, r) =>
-    Math.abs(orientation2D(p, q, r)) <= eps &&
-    r.x >= Math.min(p.x, q.x) - eps && r.x <= Math.max(p.x, q.x) + eps &&
-    r.y >= Math.min(p.y, q.y) - eps && r.y <= Math.max(p.y, q.y) + eps;
-  if (((o1 > eps && o2 < -eps) || (o1 < -eps && o2 > eps)) &&
-      ((o3 > eps && o4 < -eps) || (o3 < -eps && o4 > eps))) return true;
-  return onSegment(a, b, c) || onSegment(a, b, d) || onSegment(c, d, a) || onSegment(c, d, b);
-}
-
-function isValidSimplePolygon(poly) {
-  if (!Array.isArray(poly) || poly.length < 3 || poly.length > 10000) return false;
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length];
-    if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.y) || Math.hypot(a.x - b.x, a.y - b.y) < 1e-7) return false;
+function polygonBBox(pts) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y > maxY) maxY = p.y;
   }
-  if (polygonPixelArea(poly) < 1e-6) return false;
-  const n = poly.length;
-  for (let i = 0; i < n; i++) {
-    const a = poly[i], b = poly[(i + 1) % n];
-    for (let j = i + 1; j < n; j++) {
-      // Adjacent edges share a legitimate endpoint; ignore those pairs.
-      if (j === i || j === (i + 1) % n || i === (j + 1) % n) continue;
-      const c = poly[j], d = poly[(j + 1) % n];
-      if (segmentsIntersect(a, b, c, d)) return false;
-    }
-  }
-  return true;
-}
-
-function closeBoundaryIfValid(boundary) {
-  if (!boundary || boundary.polygon.length < 3) return false;
-  if (!isValidSimplePolygon(boundary.polygon)) {
-    const status = document.getElementById('statusBar');
-    status.textContent = 'Cannot close parcel: the boundary has overlapping points, zero area, or self-intersecting edges. Correct the outline first.';
-    return false;
-  }
-  boundary.closed = true;
-  return true;
+  return {
+    minX, minY, maxX, maxY,
+    diag: Math.max(1, Math.hypot(maxX - minX, maxY - minY))
+  };
 }
 
 function polygonCentroid(pts) {
@@ -1556,6 +1527,17 @@ function closestPointOnSegmentWorld(P, A, B) {
   return { point: pt, t, distWorld: Math.hypot(px - pt.x, py - pt.y) };
 }
 
+function pointOnOrInPolygon(pt, poly, tol = 1e-3) {
+  if (!poly || poly.length < 3) return false;
+  if (pointInPolygonStrict(pt, poly)) return true;
+  for (let i = 0; i < poly.length; i++) {
+    if (closestPointOnSegmentWorld(pt, poly[i], poly[(i + 1) % poly.length]).distWorld <= tol) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isNearAnySplitLine(pt, otherSplits, tol = 3.0) {
   return otherSplits.some(spLine =>
     spLine && spLine.length === 2 && closestPointOnSegmentWorld(pt, spLine[0], spLine[1]).distWorld <= tol
@@ -1572,7 +1554,7 @@ function isNearPolygonBoundary(pt, poly, tol = 3.0) {
   return false;
 }
 
-function getRoadStrips(road) {
+function getRoadStripPolygons(road) {
   const nodes = road.nodes || [];
   if (nodes.length < 2) return [];
   const wVal = typeof road.widthVal === 'number' && road.widthVal > 0 ? road.widthVal : defaultRoadWidthValue;
@@ -1582,95 +1564,342 @@ function getRoadStrips(road) {
   const halfPx = pxWidth / 2;
   if (!Number.isFinite(halfPx) || halfPx <= 0.05) return [];
 
-  const strips = [];
+  const polys = [];
   for (let i = 0; i < nodes.length - 1; i++) {
     const ax = fin(nodes[i] && nodes[i].x), ay = fin(nodes[i] && nodes[i].y);
     const bx = fin(nodes[i + 1] && nodes[i + 1].x), by = fin(nodes[i + 1] && nodes[i + 1].y);
     const dx = bx - ax, dy = by - ay;
     const len = Math.hypot(dx, dy);
     if (len < 0.01) continue;
-    const ux = dx / len, uy = dy / len;
-    const nx = -uy, ny = ux;
-    const minX = Math.min(ax, bx) - halfPx;
-    const maxX = Math.max(ax, bx) + halfPx;
-    const minY = Math.min(ay, by) - halfPx;
-    const maxY = Math.max(ay, by) + halfPx;
-    strips.push({ ax, ay, ux, uy, len, nx, ny, halfPx, minX, maxX, minY, maxY });
+    const nx = (-dy / len) * halfPx;
+    const ny = (dx / len) * halfPx;
+    const strip = ensureCCW([
+      { x: ax + nx, y: ay + ny },
+      { x: bx + nx, y: by + ny },
+      { x: bx - nx, y: by - ny },
+      { x: ax - nx, y: ay - ny }
+    ]);
+    if (strip.length >= 3) polys.push(strip);
   }
-  return strips;
+  return polys;
 }
 
-function pointInAnyRoadStrip(x, y, strips) {
-  for (let i = 0; i < strips.length; i++) {
-    const s = strips[i];
-    if (x < s.minX || x > s.maxX || y < s.minY || y > s.maxY) continue;
-    const dx = x - s.ax, dy = y - s.ay;
-    const along = dx * s.ux + dy * s.uy;
-    if (along < 0 || along > s.len) continue;
-    const perp = Math.abs(dx * s.nx + dy * s.ny);
-    if (perp <= s.halfPx) return true;
+function segmentIntersectionPoint(p1, p2, q1, q2) {
+  const r = { x: p2.x - p1.x, y: p2.y - p1.y };
+  const s = { x: q2.x - q1.x, y: q2.y - q1.y };
+  const denom = r.x * s.y - r.y * s.x;
+  if (Math.abs(denom) < 1e-12) return null;
+  const qp = { x: q1.x - p1.x, y: q1.y - p1.y };
+  const t = (qp.x * s.y - qp.y * s.x) / denom;
+  const u = (qp.x * r.y - qp.y * r.x) / denom;
+  if (t >= -1e-6 && t <= 1 + 1e-6 && u >= -1e-6 && u <= 1 + 1e-6) {
+    const tc = Math.max(0, Math.min(1, t));
+    const uc = Math.max(0, Math.min(1, u));
+    return {
+      x: p1.x + tc * r.x,
+      y: p1.y + tc * r.y,
+      t: tc,
+      u: uc
+    };
   }
-  return false;
+  return null;
 }
 
-function computeRoadAreaInsidePolygonPx(poly, roadStrips, grossPxArea) {
-  if (!poly || poly.length < 3 || !roadStrips || roadStrips.length === 0 || grossPxArea <= 0) return 0;
+function getCutSegmentBounds(A, B, outerPoly, otherSplits) {
+  const dx = B.x - A.x, dy = B.y - A.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-4) return null;
+  const box = polygonBBox(outerPoly);
+  const span = Math.max(box.diag * 4, len * 50, 5000);
+  const ux = dx / len, uy = dy / len;
 
-  let pMinX = Infinity, pMinY = Infinity, pMaxX = -Infinity, pMaxY = -Infinity;
-  for (const pt of poly) {
-    const x = fin(pt && pt.x), y = fin(pt && pt.y);
-    if (x < pMinX) pMinX = x;
-    if (y < pMinY) pMinY = y;
-    if (x > pMaxX) pMaxX = x;
-    if (y > pMaxY) pMaxY = y;
+  const aInside = pointInPolygonStrict(A, outerPoly) && !isNearPolygonBoundary(A, outerPoly, 2.0);
+  const bInside = pointInPolygonStrict(B, outerPoly) && !isNearPolygonBoundary(B, outerPoly, 2.0);
+  if (aInside && bInside && !isNearAnySplitLine(A, otherSplits, 3.0) && !isNearAnySplitLine(B, otherSplits, 3.0)) {
+    return null;
   }
 
-  const boxW = pMaxX - pMinX;
-  const boxH = pMaxY - pMinY;
-  if (boxW <= 0.05 || boxH <= 0.05) return 0;
+  return {
+    startPt: aInside ? { x: A.x, y: A.y } : { x: A.x - ux * span, y: A.y - uy * span },
+    endPt: bInside ? { x: B.x, y: B.y } : { x: B.x + ux * span, y: B.y + uy * span }
+  };
+}
 
-  let anyStripOverlapsBox = false;
-  for (let i = 0; i < roadStrips.length; i++) {
-    const s = roadStrips[i];
-    if (!(s.maxX < pMinX || s.minX > pMaxX || s.maxY < pMinY || s.minY > pMaxY)) {
-      anyStripOverlapsBox = true;
-      break;
+function splitSinglePolygonBySegment(poly, A, B, otherSplits = [], outerPoly = null) {
+  const cleanPoly = ensureCCW(poly);
+  if (cleanPoly.length < 3) return poly ? [poly] : [];
+  const bounds = getCutSegmentBounds(A, B, outerPoly || cleanPoly, otherSplits);
+  if (!bounds) return [cleanPoly];
+
+  const { startPt, endPt } = bounds;
+  const cdx = endPt.x - startPt.x, cdy = endPt.y - startPt.y;
+  if (Math.hypot(cdx, cdy) < 1e-4) return [cleanPoly];
+
+  const box = polygonBBox(cleanPoly);
+  const ptSnapTol = Math.max(1e-3, box.diag * 1e-6);
+
+  // Build vertex list with any segment-edge intersections (including vertex hits)
+  const verts = [];
+  const interIndices = [];
+
+  function addIntersectionPt(pt, tSeg) {
+    for (let k = 0; k < verts.length; k++) {
+      if (Math.hypot(verts[k].x - pt.x, verts[k].y - pt.y) <= ptSnapTol) {
+        verts[k].isInter = true;
+        if (typeof tSeg === 'number') {
+          verts[k].tSeg = verts[k].tSeg === undefined ? tSeg : Math.min(verts[k].tSeg, tSeg);
+        }
+        if (!interIndices.includes(k)) interIndices.push(k);
+        return k;
+      }
     }
+    const idx = verts.length;
+    verts.push({ x: pt.x, y: pt.y, isInter: true, tSeg: typeof tSeg === 'number' ? tSeg : 0 });
+    interIndices.push(idx);
+    return idx;
   }
-  if (!anyStripOverlapsBox) return 0;
 
-  const cols = 80;
-  const rows = 80;
-  const cellW = boxW / cols;
-  const cellH = boxH / rows;
-  const cellArea = cellW * cellH;
+  for (let i = 0; i < cleanPoly.length; i++) {
+    const c1 = cleanPoly[i];
+    const c2 = cleanPoly[(i + 1) % cleanPoly.length];
+    verts.push({ x: c1.x, y: c1.y, isInter: false });
 
-  const subOffsets = [-3 / 8, -1 / 8, 1 / 8, 3 / 8];
-  let coveredArea = 0;
-
-  for (let r = 0; r < rows; r++) {
-    const cellTop = pMinY + r * cellH;
-    for (let c = 0; c < cols; c++) {
-      const cellLeft = pMinX + c * cellW;
-      // Sample every cell. A centre-point prefilter misses narrow slivers where
-      // the cell centre lies outside the parcel/road but its sample points do not.
-      let hits = 0;
-      for (let sy = 0; sy < 4; sy++) {
-        const py = cellTop + (0.5 + subOffsets[sy]) * cellH;
-        for (let sx = 0; sx < 4; sx++) {
-          const px = cellLeft + (0.5 + subOffsets[sx]) * cellW;
-          if (pointInPolygonStrict({ x: px, y: py }, poly) && pointInAnyRoadStrip(px, py, roadStrips)) {
-            hits++;
-          }
+    const ex = c2.x - c1.x, ey = c2.y - c1.y;
+    const denom = ex * cdy - ey * cdx;
+    if (Math.abs(denom) > 1e-12) {
+      const qpx = startPt.x - c1.x, qpy = startPt.y - c1.y;
+      const uEdge = (qpx * cdy - qpy * cdx) / denom;
+      const tSeg = (qpx * ey - qpy * ex) / denom;
+      if (uEdge >= -1e-6 && uEdge <= 1 + 1e-6 && tSeg >= -1e-5 && tSeg <= 1 + 1e-5) {
+        const uClamped = Math.max(0, Math.min(1, uEdge));
+        if (uClamped > 1e-6 && uClamped < 1 - 1e-6) {
+          addIntersectionPt({ x: c1.x + uClamped * ex, y: c1.y + uClamped * ey }, tSeg);
+        } else if (uClamped <= 1e-6) {
+          addIntersectionPt({ x: c1.x, y: c1.y }, tSeg);
         }
       }
-      if (hits > 0) {
-        coveredArea += cellArea * (hits / 16);
+    }
+  }
+
+  if (interIndices.length < 2) return [cleanPoly];
+  interIndices.sort((i1, i2) => (verts[i1].tSeg || 0) - (verts[i2].tSeg || 0));
+
+  const uIdx = interIndices[0];
+  const vIdx = interIndices[interIndices.length - 1];
+  if (uIdx === vIdx) return [cleanPoly];
+  if (Math.hypot(verts[uIdx].x - verts[vIdx].x, verts[uIdx].y - verts[vIdx].y) <= ptSnapTol) {
+    return [cleanPoly];
+  }
+
+  const midPt = { x: (verts[uIdx].x + verts[vIdx].x) / 2, y: (verts[uIdx].y + verts[vIdx].y) / 2 };
+  if (!pointOnOrInPolygon(midPt, cleanPoly, Math.max(0.5, box.diag * 1e-3))) {
+    return [cleanPoly];
+  }
+
+  const chordPartner = new Map([
+    [uIdx, vIdx],
+    [vIdx, uIdx]
+  ]);
+
+  const n = verts.length;
+  const usedEdge = new Set();
+  const faces = [];
+
+  for (let start = 0; start < n; start++) {
+    if (usedEdge.has(`B:${start}`)) continue;
+    const face = [];
+    let curr = start;
+    let viaChord = false;
+    let safety = 0;
+
+    while (safety++ < n * 6) {
+      face.push({ x: verts[curr].x, y: verts[curr].y });
+      if (!viaChord && chordPartner.has(curr)) {
+        const next = chordPartner.get(curr);
+        const cKey = `C:${curr}->${next}`;
+        if (!usedEdge.has(cKey)) {
+          usedEdge.add(cKey);
+          curr = next;
+          viaChord = true;
+          continue;
+        }
+      }
+      const bKey = `B:${curr}`;
+      if (usedEdge.has(bKey)) break;
+      usedEdge.add(bKey);
+      curr = (curr + 1) % n;
+      viaChord = false;
+      if (curr === start) break;
+    }
+
+    const cleanFace = ensureCCW(face);
+    if (cleanFace.length >= 3 && polygonPixelArea(cleanFace) > 1) {
+      faces.push(cleanFace);
+    }
+  }
+
+  return faces.length >= 2 ? faces : [cleanPoly];
+}
+
+function buildSubdividedEdgePieces(poly, otherPoly, isClipPolygonCW = false, tol = 1e-2) {
+  const pieces = [];
+  const n = poly.length;
+
+  for (let i = 0; i < n; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % n];
+    const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+    if (segLen < 1e-5) continue;
+
+    const ts = [0, 1];
+    for (let j = 0; j < otherPoly.length; j++) {
+      const c = otherPoly[j];
+      const d = otherPoly[(j + 1) % otherPoly.length];
+      const hit = segmentIntersectionPoint(a, b, c, d);
+      if (hit) ts.push(hit.t);
+    }
+
+    ts.sort((x, y) => x - y);
+    const uniqueTs = [];
+    for (const t of ts) {
+      if (uniqueTs.length === 0 || Math.abs(t - uniqueTs[uniqueTs.length - 1]) > 1e-5) {
+        uniqueTs.push(t);
+      }
+    }
+
+    for (let k = 0; k < uniqueTs.length - 1; k++) {
+      const t0 = uniqueTs[k];
+      const t1 = uniqueTs[k + 1];
+      if (t1 - t0 < 1e-5) continue;
+      const pStart = { x: a.x + t0 * (b.x - a.x), y: a.y + t0 * (b.y - a.y) };
+      const pEnd = { x: a.x + t1 * (b.x - a.x), y: a.y + t1 * (b.y - a.y) };
+      if (Math.hypot(pEnd.x - pStart.x, pEnd.y - pStart.y) < Math.max(1e-3, tol * 0.25)) continue;
+
+      const mid = { x: (pStart.x + pEnd.x) / 2, y: (pStart.y + pEnd.y) / 2 };
+
+      if (!isClipPolygonCW) {
+        if (!pointOnOrInPolygon(mid, otherPoly, tol)) {
+          pieces.push({ from: pStart, to: pEnd });
+        }
+      } else {
+        if (pointInPolygonStrict(mid, otherPoly)) {
+          pieces.push({ from: pStart, to: pEnd });
+        }
       }
     }
   }
 
-  return Math.max(0, Math.min(grossPxArea, fin(coveredArea, 0)));
+  return pieces;
+}
+
+function subtractConvexPolygonFromPolygon(subjectPoly, roadPoly) {
+  const subj = ensureCCW(subjectPoly);
+  const roadCCW = ensureCCW(roadPoly);
+  if (subj.length < 3) return [];
+  if (roadCCW.length < 3) return [subj];
+
+  const sBox = polygonBBox(subj);
+  const rBox = polygonBBox(roadCCW);
+
+  if (sBox.maxX < rBox.minX || sBox.minX > rBox.maxX || sBox.maxY < rBox.minY || sBox.minY > rBox.maxY) {
+    return [subj];
+  }
+
+  let anyOverlap = false;
+  for (const rp of roadCCW) {
+    if (pointInPolygonStrict(rp, subj)) { anyOverlap = true; break; }
+  }
+  if (!anyOverlap) {
+    for (const sp of subj) {
+      if (pointInPolygonStrict(sp, roadCCW)) { anyOverlap = true; break; }
+    }
+  }
+  if (!anyOverlap) {
+    for (let i = 0; i < subj.length && !anyOverlap; i++) {
+      for (let j = 0; j < roadCCW.length; j++) {
+        if (segmentIntersectionPoint(subj[i], subj[(i + 1) % subj.length], roadCCW[j], roadCCW[(j + 1) % roadCCW.length])) {
+          anyOverlap = true;
+          break;
+        }
+      }
+    }
+  }
+  if (!anyOverlap) {
+    return [subj];
+  }
+
+  const tol = Math.max(1e-2, Math.min(sBox.diag, rBox.diag) * 1e-4);
+  const roadCW = [...roadCCW].reverse();
+  const subjSegs = buildSubdividedEdgePieces(subj, roadCCW, false, tol);
+  const roadSegs = buildSubdividedEdgePieces(roadCW, subj, true, tol);
+  const allSegs = [...subjSegs, ...roadSegs];
+
+  if (allSegs.length < 3) {
+    return [subj];
+  }
+
+  const used = new Array(allSegs.length).fill(false);
+  const results = [];
+  const snapTol = Math.max(0.05, tol * 4);
+
+  function findNextSegment(currentEnd, prevFrom) {
+    let bestIdx = -1;
+    let bestScore = Infinity;
+
+    for (let i = 0; i < allSegs.length; i++) {
+      if (used[i]) continue;
+      const d = Math.hypot(allSegs[i].from.x - currentEnd.x, allSegs[i].from.y - currentEnd.y);
+      if (d <= snapTol) {
+        const v1x = currentEnd.x - prevFrom.x;
+        const v1y = currentEnd.y - prevFrom.y;
+        const v2x = allSegs[i].to.x - allSegs[i].from.x;
+        const v2y = allSegs[i].to.y - allSegs[i].from.y;
+        const a1 = Math.atan2(v1y, v1x);
+        const a2 = Math.atan2(v2y, v2x);
+        let diff = Math.abs(a2 - a1);
+        if (diff > Math.PI) diff = 2 * Math.PI - diff;
+        const score = d * 100 + diff;
+        if (score < bestScore) {
+          bestScore = score;
+          bestIdx = i;
+        }
+      }
+    }
+    return bestIdx;
+  }
+
+  for (let startIdx = 0; startIdx < allSegs.length; startIdx++) {
+    if (used[startIdx]) continue;
+    used[startIdx] = true;
+
+    const loopPts = [{ x: allSegs[startIdx].from.x, y: allSegs[startIdx].from.y }];
+    let currTo = { x: allSegs[startIdx].to.x, y: allSegs[startIdx].to.y };
+    let prevFrom = { x: allSegs[startIdx].from.x, y: allSegs[startIdx].from.y };
+    let closedLoop = false;
+    let guard = 0;
+
+    while (guard++ < allSegs.length + 6) {
+      loopPts.push({ x: currTo.x, y: currTo.y });
+      if (Math.hypot(currTo.x - loopPts[0].x, currTo.y - loopPts[0].y) <= snapTol && loopPts.length >= 4) {
+        loopPts.pop();
+        closedLoop = true;
+        break;
+      }
+
+      const nextIdx = findNextSegment(currTo, prevFrom);
+      if (nextIdx === -1) break;
+      used[nextIdx] = true;
+      prevFrom = { x: allSegs[nextIdx].from.x, y: allSegs[nextIdx].from.y };
+      currTo = { x: allSegs[nextIdx].to.x, y: allSegs[nextIdx].to.y };
+    }
+
+    const cleanLoop = ensureCCW(loopPts);
+    if (closedLoop && cleanLoop.length >= 3 && polygonPixelArea(cleanLoop) > 1) {
+      results.push(cleanLoop);
+    }
+  }
+
+  return results.length > 0 ? results : [subj];
 }
 
 // ---------------------------------------------------------------------------
@@ -1971,10 +2200,9 @@ function handleRightClickAction() {
   const b = getActiveBoundary();
 
   if (mode === 'poly' && b && !b.closed && !b.locked) {
-    if (b.polygon.length >= 3 && !isValidSimplePolygon(b.polygon)) { closeBoundaryIfValid(b); return true; }
     snapshotPoly(b);
     if (b.polygon.length >= 3) {
-      closeBoundaryIfValid(b);
+      b.closed = true;
     } else {
       b.polygon = [];
       b.closed = false;
@@ -2061,7 +2289,7 @@ function updateStatus() {
       : `<b>Scale Active:</b> Drag reference endpoints or adjust distance.`;
   } else if (mode === 'poly') {
     sb.innerHTML = b && b.closed
-      ? `${bLabel} closed. Road area inside the parcel is automatically deducted.`
+      ? `${bLabel} closed. Road corridors passing through split it into subparcels.`
       : `${bLabel}: Click corners to trace. Right-click closes (3+ pts) or cancels.`;
   } else if (mode === 'split') {
     sb.innerHTML = activeSplitPts.length === 0
@@ -2079,11 +2307,10 @@ function escapeHtml(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replace(/"/g, '&quot;');
 }
 
-function recalcScale(recordHistory = true) {
+function recalcScale() {
   const distVal = parseFloat(document.getElementById('refDist').value);
   const rUnit = document.getElementById('refUnit').value;
   const readout = document.getElementById('scaleReadout');
@@ -2097,33 +2324,20 @@ function recalcScale(recordHistory = true) {
         metersPerPixel = computed;
         readout.innerHTML = `Calibrated (${distVal} ${rUnit}): <b>1 px = ${metersPerPixel.toFixed(3)} m</b> (${(metersPerPixel / FT_TO_M).toFixed(3)} ft)`;
         readout.style.color = getCssVar('--green');
-        if (recordHistory) recordGlobalHistory();
+        recordGlobalHistory();
         refreshAllUI();
         return;
       }
     }
   }
-  // Do not silently discard a previously calibrated scale while the user is
-  // editing the reference distance (e.g. temporarily clearing the input).
-  if (scalePts.length === 2 && (!Number.isFinite(distVal) || distVal <= 0)) {
-    readout.textContent = 'Enter a valid reference distance greater than zero.';
-    readout.style.color = getCssVar('--red');
-    return;
-  }
-  if (scalePts.length === 2) {
-    readout.textContent = 'Reference points are too close together. Move them farther apart.';
-    readout.style.color = getCssVar('--red');
-    return;
-  }
   metersPerPixel = lengthUnit === 'ft' ? FT_TO_M : 1.0;
   readout.textContent = `Scale: 1 px = 1 ${lengthUnit} (ref in ${rUnit})`;
   readout.style.color = '';
-  if (recordHistory) recordGlobalHistory();
+  recordGlobalHistory();
   refreshAllUI();
 }
 
-document.getElementById('refDist').addEventListener('input', () => recalcScale(false));
-document.getElementById('refDist').addEventListener('change', () => recalcScale(true));
+document.getElementById('refDist').addEventListener('input', recalcScale);
 document.getElementById('refUnit').addEventListener('change', recalcScale);
 
 document.getElementById('chkEdgeLabels').addEventListener('change', e => { showEdgeLabels = e.target.checked; draw(); });
@@ -2234,99 +2448,6 @@ function snapSplitWorldPoint(wPt, boundary, screenRadiusPx = 18, excludeLineIdx 
   return { point: wPt, snapped: false };
 }
 
-function getCutSegmentBounds(A, B, outerPoly, otherSplits) {
-  const dx = B.x - A.x, dy = B.y - A.y;
-  if (Math.hypot(dx, dy) < 1e-4) return null;
-  const aInside = pointInPolygonStrict(A, outerPoly) && !isNearPolygonBoundary(A, outerPoly, 2.0);
-  const bInside = pointInPolygonStrict(B, outerPoly) && !isNearPolygonBoundary(B, outerPoly, 2.0);
-  if (aInside && bInside && !isNearAnySplitLine(A, otherSplits, 3.0) && !isNearAnySplitLine(B, otherSplits, 3.0)) {
-    return null;
-  }
-  return {
-    startPt: aInside ? { x: A.x, y: A.y } : { x: A.x - dx * 200, y: A.y - dy * 200 },
-    endPt: bInside ? { x: B.x, y: B.y } : { x: B.x + dx * 200, y: B.y + dy * 200 }
-  };
-}
-
-function splitSinglePolygonBySegment(poly, A, B, otherSplits = [], outerPoly = null) {
-  if (!poly || poly.length < 3) return [poly];
-  const bounds = getCutSegmentBounds(A, B, outerPoly || poly, otherSplits);
-  if (!bounds) return [poly];
-
-  const { startPt, endPt } = bounds;
-  const cdx = endPt.x - startPt.x, cdy = endPt.y - startPt.y;
-  if (Math.hypot(cdx, cdy) < 1e-4) return [poly];
-
-  const EPS = 1e-7;
-  const verts = [];
-  const interIndices = [];
-
-  for (let i = 0; i < poly.length; i++) {
-    const c1 = poly[i], c2 = poly[(i + 1) % poly.length];
-    verts.push({ x: c1.x, y: c1.y, isInter: false });
-    const ex = c2.x - c1.x, ey = c2.y - c1.y;
-    const denom = ex * cdy - ey * cdx;
-    if (Math.abs(denom) > 1e-12) {
-      const qpx = startPt.x - c1.x, qpy = startPt.y - c1.y;
-      const uEdge = (qpx * cdy - qpy * cdx) / denom;
-      const tSeg = (qpx * ey - qpy * ex) / denom;
-      if (uEdge > EPS && uEdge < 1 - EPS && tSeg >= -1e-4 && tSeg <= 1 + 1e-4) {
-        interIndices.push(verts.length);
-        verts.push({ x: c1.x + uEdge * ex, y: c1.y + uEdge * ey, isInter: true, tSeg });
-      }
-    }
-  }
-
-  if (interIndices.length < 2) return [poly];
-  interIndices.sort((i1, i2) => verts[i1].tSeg - verts[i2].tSeg);
-  const uIdx = interIndices[0], vIdx = interIndices[interIndices.length - 1];
-  if (uIdx === vIdx) return [poly];
-
-  const midPt = { x: (verts[uIdx].x + verts[vIdx].x) / 2, y: (verts[uIdx].y + verts[vIdx].y) / 2 };
-  if (!pointInPolygonStrict(midPt, poly)) return [poly];
-
-  const chordPartner = new Map([[uIdx, vIdx], [vIdx, uIdx]]);
-  if (signedArea2(verts) < 0) {
-    verts.reverse();
-    chordPartner.clear();
-    const inters = verts.map((v, idx) => (v.isInter ? idx : -1)).filter(idx => idx >= 0);
-    if (inters.length >= 2) {
-      chordPartner.set(inters[0], inters[inters.length - 1]);
-      chordPartner.set(inters[inters.length - 1], inters[0]);
-    }
-  }
-
-  const n = verts.length;
-  const usedEdge = new Set();
-  const faces = [];
-  for (let start = 0; start < n; start++) {
-    if (usedEdge.has(`B:${start}`)) continue;
-    const face = [];
-    let curr = start, viaChord = false, safety = 0;
-    while (safety++ < n * 4) {
-      face.push({ x: verts[curr].x, y: verts[curr].y });
-      if (!viaChord && chordPartner.has(curr)) {
-        const next = chordPartner.get(curr);
-        const cKey = `C:${curr}->${next}`;
-        if (!usedEdge.has(cKey)) {
-          usedEdge.add(cKey);
-          curr = next;
-          viaChord = true;
-          continue;
-        }
-      }
-      const bKey = `B:${curr}`;
-      if (usedEdge.has(bKey)) break;
-      usedEdge.add(bKey);
-      curr = (curr + 1) % n;
-      viaChord = false;
-      if (curr === start) break;
-    }
-    if (face.length >= 3 && polygonPixelArea(face) > 1) faces.push(face);
-  }
-  return faces.length >= 2 ? faces : [poly];
-}
-
 function buildGroupColorMap(parcels) {
   const map = new Map();
   let nextIdx = 0;
@@ -2342,16 +2463,31 @@ function buildGroupColorMap(parcels) {
 function getBoundaryParcels(boundary) {
   if (!boundary || !boundary.closed || boundary.polygon.length < 3) return [];
 
-  let splitPolys = [boundary.polygon];
+  const basePoly = ensureCCW(boundary.polygon);
+  if (basePoly.length < 3) return [];
+
+  let splitPolys = [basePoly];
   for (let idx = 0; idx < boundary.splitLines.length; idx++) {
     const line = boundary.splitLines[idx];
-    if (line.length === 2) {
+    if (line && line.length === 2) {
       const otherSplits = boundary.splitLines.filter((_, k) => k !== idx);
       const next = [];
       for (const p of splitPolys) {
-        next.push(...splitSinglePolygonBySegment(p, line[0], line[1], otherSplits, boundary.polygon));
+        next.push(...splitSinglePolygonBySegment(p, line[0], line[1], otherSplits, basePoly));
       }
-      splitPolys = next;
+      if (next.length > 0) splitPolys = next;
+    }
+  }
+
+  // Road corridor polygons split parcels/subparcels and subtract road area
+  if (showRoads && roads.length > 0) {
+    const roadPolys = roads.flatMap(r => getRoadStripPolygons(r));
+    for (const rPoly of roadPolys) {
+      const next = [];
+      for (const p of splitPolys) {
+        next.push(...subtractConvexPolygonFromPolygon(p, rPoly));
+      }
+      if (next.length > 0) splitPolys = next;
     }
   }
 
@@ -2359,10 +2495,6 @@ function getBoundaryParcels(boundary) {
     const ca = polygonCentroid(a), cb = polygonCentroid(b);
     return Math.abs(ca.y - cb.y) > 25 ? ca.y - cb.y : ca.x - cb.x;
   });
-
-  const roadStrips = showRoads
-    ? roads.flatMap(r => getRoadStrips(r))
-    : [];
 
   const mpp = safeMetersPerPixel();
 
@@ -2377,12 +2509,7 @@ function getBoundaryParcels(boundary) {
     const formattedName = `${ownerName}, ${identifier}`;
     const tableDisplay = `${ownerName} ${identifier}`;
 
-    const grossPxArea = polygonPixelArea(pts);
-    const grossSqM = fin(grossPxArea * mpp * mpp, 0);
-    const grossSqFt = fin(grossSqM * SQM_TO_SQFT, 0);
-
-    const roadInsidePxArea = computeRoadAreaInsidePolygonPx(pts, roadStrips, grossPxArea);
-    const pxArea = Math.max(0, grossPxArea - roadInsidePxArea);
+    const pxArea = polygonPixelArea(pts);
     const sqM = fin(pxArea * mpp * mpp, 0);
     const sqFt = fin(sqM * SQM_TO_SQFT, 0);
 
@@ -2396,9 +2523,6 @@ function getBoundaryParcels(boundary) {
       identifier,
       formattedName,
       tableDisplay,
-      grossPxArea,
-      grossSqM,
-      grossSqFt,
       pxArea,
       sqM,
       sqFt
@@ -2481,13 +2605,13 @@ function renderRoadUI() {
     return `
       <div class="boundary-row">
         <span class="color-dot" style="background:${ROAD_COLOR_DARK}"></span>
-        <input type="text" class="boundary-name-input" data-rename-road="${escapeHtml(r.id)}" value="${escapeHtml(r.name)}" title="Rename road" />
+        <input type="text" class="boundary-name-input" data-rename-road="${r.id}" value="${escapeHtml(r.name)}" title="Rename road" />
         <span class="num" style="font-size:11px; color:var(--label-secondary); white-space:nowrap;">${lenDisp}</span>
         <div class="road-width-inline" title="Road width">
-          <input type="number" class="num" data-road-width="${escapeHtml(r.id)}" value="${wDisp}" min="0.01" step="0.5" />
+          <input type="number" class="num" data-road-width="${r.id}" value="${wDisp}" min="0.01" step="0.5" />
           <span class="road-width-unit">${lengthUnit}</span>
         </div>
-        <button class="sm danger" data-delete-road="${escapeHtml(r.id)}" title="Delete road">×</button>
+        <button class="sm danger" data-delete-road="${r.id}" title="Delete road">×</button>
       </div>
     `;
   }).join('');
@@ -2514,6 +2638,7 @@ function renderRoadUI() {
         r.widthVal = val;
         r.widthUnit = lengthUnit;
         renderRoadAreaCardsOnly();
+        renderParcelNameEditors();
         renderTables();
         draw();
       }
@@ -2614,10 +2739,10 @@ function renderBoundaryList() {
     const pal = UNSPLIT_PALETTES[idx % UNSPLIT_PALETTES.length];
     const isActive = b.id === activeBoundaryId;
     return `
-      <div class="boundary-row ${isActive ? 'active-boundary' : ''}" data-select-boundary="${escapeHtml(b.id)}">
+      <div class="boundary-row ${isActive ? 'active-boundary' : ''}" data-select-boundary="${b.id}">
         <span class="color-dot" style="background:${pal.stroke}"></span>
-        <input type="text" class="boundary-name-input" data-rename-boundary="${escapeHtml(b.id)}" value="${escapeHtml(b.name)}" title="Rename parcel" />
-        ${boundaries.length > 1 ? `<button class="sm danger" data-delete-boundary="${escapeHtml(b.id)}" title="Delete parcel">×</button>` : ''}
+        <input type="text" class="boundary-name-input" data-rename-boundary="${b.id}" value="${escapeHtml(b.name)}" title="Rename parcel" />
+        ${boundaries.length > 1 ? `<button class="sm danger" data-delete-boundary="${b.id}" title="Delete parcel">×</button>` : ''}
       </div>
     `;
   }).join('');
@@ -2693,9 +2818,9 @@ function renderLayerManager() {
       <div class="layer-item">
         <span class="color-dot" style="background:${pal.stroke}"></span>
         <span class="layer-label"><b>${escapeHtml(b.name)}</b></span>
-        <button class="icon-btn ${b.visible === false ? 'hidden-layer' : ''}" data-vis-boundary="${escapeHtml(b.id)}" title="Toggle Parcel Visibility">${b.visible === false ? 'Hidden' : 'Shown'}</button>
-        <button class="icon-btn ${b.locked ? 'locked' : ''}" data-lock-boundary="${escapeHtml(b.id)}" title="Lock/Unlock Parcel">${b.locked ? 'Locked' : 'Lock'}</button>
-        <button class="icon-btn ${b.splitsLocked ? 'locked' : ''}" data-lock-splits="${escapeHtml(b.id)}" title="Lock/Unlock Split Lines">${b.splitsLocked ? 'Cuts Locked' : 'Cuts Open'}</button>
+        <button class="icon-btn ${b.visible === false ? 'hidden-layer' : ''}" data-vis-boundary="${b.id}" title="Toggle Parcel Visibility">${b.visible === false ? 'Hidden' : 'Shown'}</button>
+        <button class="icon-btn ${b.locked ? 'locked' : ''}" data-lock-boundary="${b.id}" title="Lock/Unlock Parcel">${b.locked ? 'Locked' : 'Lock'}</button>
+        <button class="icon-btn ${b.splitsLocked ? 'locked' : ''}" data-lock-splits="${b.id}" title="Lock/Unlock Split Lines">${b.splitsLocked ? 'Cuts Locked' : 'Cuts Open'}</button>
       </div>
     `);
 
@@ -2712,7 +2837,7 @@ function renderLayerManager() {
           <div class="layer-item" style="padding-left:18px; background:var(--subrow-bg);">
             <span class="color-dot" style="background:${info.color}"></span>
             <span class="layer-label">${escapeHtml(b.name)} · <b>${escapeHtml(info.ownerName)}</b></span>
-            <button class="icon-btn ${info.hidden ? 'hidden-layer' : ''}" data-vis-group="${escapeHtml(b.id)}" data-group-key="${escapeHtml(gKey)}" title="Toggle Group Visibility">${info.hidden ? 'Hidden' : 'Shown'}</button>
+            <button class="icon-btn ${info.hidden ? 'hidden-layer' : ''}" data-vis-group="${b.id}" data-group-key="${escapeHtml(gKey)}" title="Toggle Group Visibility">${info.hidden ? 'Hidden' : 'Shown'}</button>
           </div>
         `);
       }
@@ -2807,12 +2932,14 @@ function renderTables() {
 
   const blocksHtml = boundaries.map(b => {
     const parcels = getBoundaryParcels(b);
+    const mpp = safeMetersPerPixel();
+    const rawGrossPx = b.polygon && b.polygon.length >= 3 ? polygonPixelArea(b.polygon) : 0;
+    const rawGrossSqM = fin(rawGrossPx * mpp * mpp, 0);
+    const rawGrossSqFt = fin(rawGrossSqM * SQM_TO_SQFT, 0);
+
     if (!parcels.length) {
-      const openGrossPx = b.polygon && b.polygon.length >= 3 ? polygonPixelArea(b.polygon) : 0;
-      const openGrossSqM = fin(openGrossPx * safeMetersPerPixel() * safeMetersPerPixel(), 0);
-      const openGrossSqFt = fin(openGrossSqM * SQM_TO_SQFT, 0);
-      const origInfo = openGrossSqM > 0
-        ? `<span class="parcel-orig-pill num">Original (before road): ${fmtNum(openGrossSqM, 2)} sq.m · ${fmtNum(openGrossSqFt, 2)} sq.ft · ${formatTradArea(openGrossSqM)}</span>`
+      const origInfo = rawGrossSqM > 0
+        ? `<span class="parcel-orig-pill num">Original (before road): ${fmtNum(rawGrossSqM, 2)} sq.m · ${fmtNum(rawGrossSqFt, 2)} sq.ft · ${formatTradArea(rawGrossSqM)}</span>`
         : '';
       return `
         <div class="boundary-table-block">
@@ -2831,14 +2958,10 @@ function renderTables() {
     totalSubParcelCount += parcels.length;
 
     const groups = new Map();
-    let boundaryGrossSqM = 0;
-    let boundaryGrossSqFt = 0;
     let boundarySqM = 0;
     let boundarySqFt = 0;
 
     for (const p of parcels) {
-      boundaryGrossSqM += p.grossSqM;
-      boundaryGrossSqFt += p.grossSqFt;
       boundarySqM += p.sqM;
       boundarySqFt += p.sqFt;
       if (!groups.has(p.groupKey)) groups.set(p.groupKey, { ownerName: p.ownerName, items: [] });
@@ -2884,7 +3007,7 @@ function renderTables() {
         <div class="boundary-table-caption">
           <span>${escapeHtml(b.name)} · ${parcels.length} subdivision${parcels.length > 1 ? 's' : ''}</span>
           <div class="parcel-header-meta num">
-            <span class="parcel-orig-pill">Original (before road): ${fmtNum(boundaryGrossSqM, 2)} sq.m · ${fmtNum(boundaryGrossSqFt, 2)} sq.ft · ${formatTradArea(boundaryGrossSqM)}</span>
+            <span class="parcel-orig-pill">Original (before road): ${fmtNum(rawGrossSqM, 2)} sq.m · ${fmtNum(rawGrossSqFt, 2)} sq.ft · ${formatTradArea(rawGrossSqM)}</span>
             <span>Net (after road): <b>${fmtNum(boundarySqM, 2)} sq.m</b> (${formatTradArea(boundarySqM)})</span>
           </div>
         </div>
@@ -3038,8 +3161,7 @@ function findFreeDragTarget(sx, sy, isTouch = false) {
 }
 
 function zoomAt(sx, sy, factor) {
-  const currentScale = finiteNumber(view.scale, 1, 0.05, 40);
-  const newScale = Math.max(0.05, Math.min(40, currentScale * finiteNumber(factor, 1, 0.01, 100)));
+  const newScale = Math.max(0.05, Math.min(40, view.scale * factor));
   view.offsetX = sx - (sx - view.offsetX) * (newScale / view.scale);
   view.offsetY = sy - (sy - view.offsetY) * (newScale / view.scale);
   view.scale = newScale;
@@ -3139,9 +3261,8 @@ function handlePointerDownAt(sx, sy, button, pointerType) {
   } else if (mode === 'poly' && b) {
     if (b.closed || b.locked) return;
     if (b.polygon.length >= 3 && hitPoint(sx, sy, b.polygon[0], isTouch ? 20 : 13)) {
-      if (!isValidSimplePolygon(b.polygon)) { closeBoundaryIfValid(b); return; }
       snapshotPoly(b);
-      closeBoundaryIfValid(b);
+      b.closed = true;
       recordGlobalHistory();
       updateStatus();
       refreshAllUI();
@@ -3201,6 +3322,7 @@ function handlePointerMoveAt(sx, sy, pointerType) {
       dragTarget.road.nodes[dragTarget.nodeIndex] = snapped.point;
       snapIndicator = snapped.snapped ? { x: snapped.point.x, y: snapped.point.y, label: snapped.label } : null;
       renderRoadUI();
+      renderParcelNameEditors();
       renderTables();
     } else if (dragTarget.type === 'roadEdge') {
       const dx = mouseWorld.x - dragTarget.startWorld.x;
@@ -3208,6 +3330,7 @@ function handlePointerMoveAt(sx, sy, pointerType) {
       dragTarget.road.nodes[dragTarget.idxA] = { x: dragTarget.origA.x + dx, y: dragTarget.origA.y + dy };
       dragTarget.road.nodes[dragTarget.idxB] = { x: dragTarget.origB.x + dx, y: dragTarget.origB.y + dy };
       renderRoadUI();
+      renderParcelNameEditors();
       renderTables();
     } else if (dragTarget.type === 'polyVert') {
       dragTarget.boundary.polygon[dragTarget.index] = mouseWorld;
@@ -3293,7 +3416,6 @@ canvas.addEventListener('pointermove', e => {
 });
 
 function releasePointer(e) {
-  const wasCancelled = e.type === 'pointercancel';
   const hadDrag = Boolean(dragTarget);
   activePointers.delete(e.pointerId);
   try { if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch (_) {}
@@ -3301,7 +3423,7 @@ function releasePointer(e) {
     isPanning = false;
     dragTarget = null;
     updateCursor();
-    if (hadDrag && !wasCancelled) recordGlobalHistory();
+    if (hadDrag) recordGlobalHistory();
   }
 }
 
@@ -3317,9 +3439,8 @@ canvas.addEventListener('dblclick', () => {
   }
   const b = getActiveBoundary();
   if (mode === 'poly' && b && !b.closed && b.polygon.length >= 3 && !b.locked) {
-    if (!isValidSimplePolygon(b.polygon)) { closeBoundaryIfValid(b); return; }
     snapshotPoly(b);
-    closeBoundaryIfValid(b);
+    b.closed = true;
     recordGlobalHistory();
     updateStatus();
     refreshAllUI();
@@ -3343,7 +3464,6 @@ window.addEventListener('keydown', e => {
   }
   if (e.key === 'Escape') { cancelCurrentConstruction(); return; }
   if (e.code === 'Space' && !isInput) {
-    e.preventDefault();
     spaceDown = true;
     updateCursor();
   }
@@ -3460,23 +3580,14 @@ document.getElementById('imgOpacity').addEventListener('input', e => { bgOpacity
 document.getElementById('imgUpload').addEventListener('change', e => {
   const file = e.target.files[0];
   if (!file) return;
-  if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(file.type) || file.size > 20 * 1024 * 1024) {
-    alert('Choose a PNG, JPEG, WebP or GIF image smaller than 20 MB.'); e.target.value = ''; return;
-  }
   const reader = new FileReader();
-  reader.onerror = () => alert('Could not read the selected image.');
   reader.onload = ev => {
-    const dataUrl = ev.target.result;
+    bgImageDataUrl = ev.target.result;
     const img = new Image();
-    img.onload = () => {
-      bgImageDataUrl = dataUrl; bgImage = img;
-      document.getElementById('btnResetView').click(); setMode('scale');
-    };
-    img.onerror = () => alert('The selected file is not a valid supported image.');
-    img.src = dataUrl;
+    img.onload = () => { bgImage = img; document.getElementById('btnResetView').click(); setMode('scale'); };
+    img.src = bgImageDataUrl;
   };
   reader.readAsDataURL(file);
-  e.target.value = '';
 });
 
 document.getElementById('btnClosePoly').addEventListener('click', () => {
@@ -3576,7 +3687,7 @@ document.getElementById('btnClearBoundary').addEventListener('click', () => {
 
 function buildProjectPayload() {
   return {
-    version: 31,
+    version: 32,
     exportedAt: new Date().toISOString(),
     themeMode, view, bgOpacity, showEdgeLabels, showRefLine, showAreaLabels,
     showAllParcels, showAllSubparcels, showRoads, lockRefLine, lengthUnit, tradUnit,
@@ -3621,91 +3732,12 @@ document.getElementById('btnExportProject').addEventListener('click', () => {
   link.download = `land-plot-project-${new Date().toISOString().slice(0, 10)}.mht`;
   link.href = URL.createObjectURL(blob);
   link.click();
-  const downloadUrl = link.href;
-  setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+  URL.revokeObjectURL(link.href);
 });
 
-function finiteNumber(value, fallback, min = -1e12, max = 1e12) {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
-}
-
-function sanitizePoint(point) {
-  if (!point || typeof point !== 'object') return null;
-  const x = Number(point.x), y = Number(point.y);
-  if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 1e9 || Math.abs(y) > 1e9) return null;
-  return { x, y };
-}
-
-function sanitizeProjectPayload(data) {
-  if (!data || typeof data !== 'object' || !Array.isArray(data.boundaries) || data.boundaries.length < 1 || data.boundaries.length > 500) {
-    throw new Error('The project must contain between 1 and 500 parcels.');
-  }
-  const cleanBoundaries = data.boundaries.map((b, index) => {
-    if (!b || typeof b !== 'object') throw new Error(`Parcel ${index + 1} is invalid.`);
-    const polygon = Array.isArray(b.polygon) ? b.polygon.map(sanitizePoint).filter(Boolean).slice(0, 10000) : [];
-    const splitLines = Array.isArray(b.splitLines) ? b.splitLines.slice(0, 10000).map(line =>
-      Array.isArray(line) && line.length >= 2 ? line.slice(0, 2).map(sanitizePoint) : []
-    ).filter(line => line.length === 2 && line.every(Boolean)) : [];
-    return {
-      id: String(b.id || `imported_boundary_${index + 1}`).slice(0, 100),
-      name: String(b.name || `Parcel ${index + 1}`).slice(0, 120),
-      polygon,
-      closed: Boolean(b.closed) && isValidSimplePolygon(polygon),
-      splitLines,
-      parcelNames: b.parcelNames && typeof b.parcelNames === 'object' && !Array.isArray(b.parcelNames) ? Object.fromEntries(Object.entries(b.parcelNames).slice(0, 10000).map(([k,v]) => [String(k).slice(0,30), String(v).slice(0,200)])) : {},
-      visible: b.visible !== false,
-      locked: Boolean(b.locked),
-      splitsLocked: Boolean(b.splitsLocked),
-      hiddenGroups: b.hiddenGroups && typeof b.hiddenGroups === 'object' && !Array.isArray(b.hiddenGroups) ? b.hiddenGroups : {}
-    };
-  });
-  const rawRoads = Array.isArray(data.roads) ? data.roads : [];
-  if (rawRoads.length > 1000) throw new Error('The project contains too many roads (maximum 1,000).');
-  const cleanRoads = rawRoads.map((r, index) => {
-    if (!r || typeof r !== 'object') return null;
-    const rawNodes = Array.isArray(r.nodes) ? r.nodes : [r.p1, r.p2].filter(Boolean);
-    const nodes = rawNodes.map(sanitizePoint).filter(Boolean).slice(0, 10000);
-    return {
-      id: String(r.id || `imported_road_${index + 1}`).slice(0, 100),
-      name: String(r.name || `Road ${index + 1}`).slice(0, 120),
-      nodes,
-      widthVal: finiteNumber(r.widthVal, 6, 0.01, 100000),
-      widthUnit: r.widthUnit === 'ft' ? 'ft' : 'm'
-    };
-  }).filter(r => r && r.nodes.length >= 2);
-  let cleanImage = null;
-  if (typeof data.bgImageDataUrl === 'string' && /^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=\r\n]+$/i.test(data.bgImageDataUrl) && data.bgImageDataUrl.length <= 25 * 1024 * 1024) {
-    cleanImage = data.bgImageDataUrl.replace(/\s+/g, '');
-  }
-  const cleanScalePts = Array.isArray(data.scalePts) ? data.scalePts.slice(0, 2).map(sanitizePoint).filter(Boolean) : [];
-  const rawView = data.view && typeof data.view === 'object' ? data.view : {};
-  return {
-    ...data,
-    boundaries: cleanBoundaries,
-    roads: cleanRoads,
-    scalePts: cleanScalePts,
-    view: {
-      scale: finiteNumber(rawView.scale, 1, 0.05, 40),
-      offsetX: finiteNumber(rawView.offsetX, 80, -1e7, 1e7),
-      offsetY: finiteNumber(rawView.offsetY, 80, -1e7, 1e7)
-    },
-    bgOpacity: finiteNumber(data.bgOpacity, 0.85, 0.1, 1),
-    metersPerPixel: finiteNumber(data.metersPerPixel, 1, 1e-9, 1e9),
-    refDist: finiteNumber(data.refDist, 100, 0.000001, 1e9),
-    refUnit: data.refUnit === 'ft' ? 'ft' : 'm',
-    lengthUnit: data.lengthUnit === 'ft' ? 'ft' : 'm',
-    tradUnit: data.tradUnit === 'BKD' ? 'BKD' : 'RAPD',
-    boundaryCounter: finiteNumber(data.boundaryCounter, cleanBoundaries.length + 1, 1, 1e9),
-    roadCounter: finiteNumber(data.roadCounter, cleanRoads.length + 1, 1, 1e9),
-    defaultRoadWidthValue: finiteNumber(data.defaultRoadWidthValue, 6, 0.01, 100000),
-    bgImageDataUrl: cleanImage
-  };
-}
-
 function applyProjectPayload(data) {
-  try { data = sanitizeProjectPayload(data); } catch (error) {
-    alert(`Invalid project file: ${error.message || 'unsupported data'}`);
+  if (!data || !Array.isArray(data.boundaries) || data.boundaries.length === 0) {
+    alert('Invalid project file.');
     return;
   }
   themeMode = data.themeMode === 'dark' ? 'dark' : 'light';
@@ -3772,9 +3804,7 @@ function applyProjectPayload(data) {
 document.getElementById('projectUpload').addEventListener('change', e => {
   const file = e.target.files[0];
   if (!file) return;
-  if (file.size > 30 * 1024 * 1024) { alert('Project file is too large. Maximum size is 30 MB.'); e.target.value = ''; return; }
   const reader = new FileReader();
-  reader.onerror = () => alert('Could not read the selected project file.');
   reader.onload = ev => {
     const text = ev.target.result;
     try { applyProjectPayload(JSON.parse(text)); return; } catch (_) {}
@@ -3800,15 +3830,12 @@ document.getElementById('projectUpload').addEventListener('change', e => {
 });
 
 document.getElementById('btnExportPng').addEventListener('click', () => {
-  try {
-    draw(true);
-    const link = document.createElement('a');
-    link.download = `land-plot-subdivision-${new Date().toISOString().slice(0, 10)}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
-  } catch (error) {
-    alert('PNG export failed. The image may be too large or the browser may have blocked export.');
-  } finally { draw(false); }
+  draw(true);
+  const link = document.createElement('a');
+  link.download = `land-plot-subdivision-${new Date().toISOString().slice(0, 10)}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+  draw(false);
 });
 
 document.getElementById('btnPrintPdf').addEventListener('click', () => window.print());
